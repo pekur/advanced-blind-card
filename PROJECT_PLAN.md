@@ -182,6 +182,8 @@ Nevytvářet automaticky `next-implementer-prompt.md`, přepisované handoff sou
 
 ## 9. Schválená distribuční rozhodnutí a zbývající body
 
+- **Etapa vydání 0.2.0 je uzavřená.** Stabilní verze [v0.2.0](https://github.com/pekur/advanced-blind-card/releases/tag/v0.2.0) byla zveřejněna a stažený modul se bitově shoduje s ověřeným sestavením. Vlastník potvrdil instalaci přes Home Assistant Marketplace a funkční načtení karty. Registrace zdroje pasivního náhledu i jeho JavaScriptový soubor byly z Home Assistantu odstraněny.
+
 - Workflow HACS bylo zveřejněno v commitu `8113439`, popis a témata repozitáře jsou doplněné. Kandidát `3cfc6f5` prošel nezávislým read-only review a [validací HACS](https://github.com/pekur/advanced-blind-card/actions/runs/40836473530) bez ignorovaných kontrol. Po samostatném schválení bylo následně zveřejněno stabilní vydání [v0.1.1](https://github.com/pekur/advanced-blind-card/releases/tag/v0.1.1), bez změn runtime a YAML API. Stažený veřejný JS má 107032 bajtů a SHA256 `328D60DCA1B5A9B207C550633AA6E101E07BEB65F57910855611F95F1874573F`, shodně s ověřeným lokálním artefaktem. Instalace tohoto vydání na reálném HA nebyla samostatně ověřena.
 
 - Další schválený cíl: zařazení do výchozího katalogu HACS, kategorie `plugin`. Workflow, metadata, úspěšná validace a následné vydání jsou zveřejněné. Zbývá samostatně schválené podání PR do `hacs/default` s odkazy na úspěšný běh a vydání. Zařazení není dosud schválené správci HACS.
@@ -197,6 +199,6 @@ Nevytvářet automaticky `next-implementer-prompt.md`, přepisované handoff sou
 - Minimum podporovaných HA/HACS verzí, hash JS přímo na HA serveru, aktualizace mezi dvěma vydanými verzemi a skutečný rollback zůstávají neověřené. Ostatní reálné motorové, mobilní a přístupnostní mezery uvedené v README zůstávají otevřené; instalace stejné bety je neuzavírá.
 - Jak přesně vypadá mapování `current_tilt_position` na skutečný úhel u různých motorů; v1 použije konfigurovatelné lineární vizuální mapování.
 - Jak nejlépe zobrazit skupinové rozsahy na velmi úzkém mobilním displeji.
-- Grafický editor kandidáta 0.2.0-beta.1 pokrývá globální volby, barvy řádků a správu žaluzií a skupin. Individuální kroky a barvy členů lze nastavit v YAML.
+- Grafický editor ve verzi 0.2.0 pokrývá globální volby, barvy řádků a správu žaluzií a skupin. Individuální kroky a barvy členů lze nastavit v YAML.
 
 Kód a dokumentaci držet minimální, idiomatické a snadno reviewovatelné. Nevytvářet obecný framework, plugin systém ani dlouhou dokumentaci bez aktuální potřeby.
