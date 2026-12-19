@@ -11,9 +11,11 @@ Available in the default HACS catalog. This README describes the
 the visual editor for blinds and groups. For the stable release, see the
 [0.1.1 documentation](https://github.com/pekur/advanced-blind-card/tree/v0.1.1#readme).
 
-![Windows and Windows with slats layouts showing an expanded group in light and dark themes](images/window-layouts.png)
+| Windows | Windows with slats |
+| --- | --- |
+| ![Windows layout with a group expanded and a mixed position range](images/window-layouts.png) | ![Windows with slats layout showing the same group and reported positions](images/window-slats.png) |
 
-Example from the card with simulated entities and generic names.
+Both screenshots show the same live Home Assistant entities with generic display names.
 
 ## Contents
 
@@ -405,7 +407,7 @@ blind** or **Add group** and select the desired `cover` entities. A group
 requires at least two distinct members. The editor keeps incomplete additions
 local until the configuration validates. Each cover can appear only once.
 
-![Visual editor for blinds and groups with a live card preview and accent color controls](images/visual-editor.png)
+![Home Assistant visual editor with accent color controls and a live preview of an expanded blind group](images/visual-editor.png)
 
 Use the arrows to reorder rows or group members. The × button removes an
 entry from this card. Give rows and members optional names and layouts, and
