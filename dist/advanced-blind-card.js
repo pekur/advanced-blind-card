@@ -1,5 +1,5 @@
 /*!
-Advanced Blind Card v0.2.0-beta.2
+Advanced Blind Card v0.2.0
 
 MIT License
 
