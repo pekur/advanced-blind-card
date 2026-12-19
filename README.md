@@ -13,9 +13,14 @@ the visual editor for blinds and groups. For the stable release, see the
 
 | Windows | Windows with slats |
 | --- | --- |
-| ![Windows layout with a group expanded and a mixed position range](images/window-layouts.png) | ![Windows with slats layout showing the same group and reported positions](images/window-slats.png) |
+| <img src="images/window-layouts.png" alt="Windows layout with an expanded group and a mixed position range" width="320"> | <img src="images/window-slats.png" alt="Windows with slats layout showing the same group and reported positions" width="320"> |
 
-Both screenshots show the same live Home Assistant entities with generic display names.
+| Detailed | Inline |
+| --- | --- |
+| <img src="images/detailed-live.png" alt="Detailed layout with separate position and tilt controls for each blind" width="320"> | <img src="images/inline-live.png" alt="Inline layout with sliders and controls on the same row" width="320"> |
+
+All four screenshots show the same live Home Assistant entities and expanded
+group, with generic display names.
 
 ## Contents
 
@@ -326,12 +331,6 @@ Mobile arrows and STOP have 44 × 44 px targets; the stacked desktop arrows are
 With `show_buttons: false`, arrows are hidden while STOP remains directly accessible,
 including while a movement response is pending. Expanding a group sends no command;
 direct arrows cancel an unfinished slider preview before sending their own command.
-
-Inline layout, rendered with simulated Home Assistant entities:
-
-| Phone, dark theme                                                                             | Desktop, light theme                                                                         |
-| --------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------- |
-| ![Mobile inline card with an expanded group and direct arrows](images/inline-mobile-dark.png) | ![Desktop inline card with direct arrows and wider sliders](images/inline-desktop-light.png) |
 
 Expanded members, long names, errors, motion and unresolved targets can increase
 the height. Important readings and results remain visible;
