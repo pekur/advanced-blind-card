@@ -20,6 +20,7 @@ import {
   defaultTiltVisual,
   entityFor,
   type HomeAssistant,
+  isNewCard,
   parseConfig,
   type RowSettings,
   sharedTiltVisual,
@@ -28,6 +29,7 @@ import {
 import {
   barPresentation,
   compactProgress,
+  displayReading,
   failedResult,
   lamellaWidth,
   quietResult,
@@ -39,6 +41,14 @@ import {
   progressSymbol,
   progressText,
 } from "./progress.ts";
+
+import {
+  slatStrip,
+  windowIcon,
+  windowLayout,
+  windowStyles,
+  windowSymbol,
+} from "./windows.ts";
 
 type Controller = CoverController | GroupController;
 interface View {
@@ -111,6 +121,7 @@ export class AdvancedBlindCard extends LitElement {
     this.views = [];
     this.config = undefined;
     try {
+      if (isNewCard(value)) return;
       const config = parseConfig(value);
       const cover = (leaf: CoverConfig, id: string): View => {
         const controller = new CoverController(() => this.requestUpdate());
@@ -221,6 +232,7 @@ export class AdvancedBlindCard extends LitElement {
     super.disconnectedCallback();
   }
   private releasePointer = (event: PointerEvent) => {
+    this.releaseDetails(event.pointerId);
     const pointer = this.pointer;
     if (!pointer || pointer.id !== event.pointerId) return;
     this.pointer = undefined;
@@ -262,10 +274,9 @@ export class AdvancedBlindCard extends LitElement {
     for (const other of this.related(view))
       if (other !== view) this.cancelView(other);
   }
-  private cancelRelated(view: View) {
-    for (const other of this.related(view)) this.cancelView(other);
-  }
+
   private cancelInteraction = () => {
+    this.releaseDetails();
     this.closeMenu();
     const focused = this.shadowRoot?.activeElement as HTMLInputElement | null;
     const focusedId = focused?.id;
@@ -289,12 +300,14 @@ export class AdvancedBlindCard extends LitElement {
     }
   };
   private cancelPointer = (event: PointerEvent) => {
+    this.releaseDetails(event.pointerId);
     if (this.pointer?.id === event.pointerId) this.cancelInteraction();
   };
   private visibilityChanged = () => {
     if (document.hidden) this.cancelInteraction();
   };
   private newPointerSequence = () => {
+    this.releaseDetails();
     if (this.pointer) this.endCancelledPointer();
   };
   private checkPointerButtons = (event: PointerEvent) => {
@@ -336,9 +349,32 @@ export class AdvancedBlindCard extends LitElement {
       html`<ha-card lang=${this.hass?.language?.toLowerCase().split(/[-_]/)[0] === "cs" ? "cs" : "en"}>${this.views.map((view) => this.row(view))}</ha-card>${this.menuView ? keyed(`${this.menuView.id}-${this.menuView.controller.revision}`, this.actionMenu(this.menuView)) : nothing}`,
     );
   }
+  private windowState(members: readonly CoverController[], fallback: string) {
+    const states = members.map((member) => {
+      const state = entityFor(member.snapshot)?.state;
+      const position = member.reported("position");
+      if (
+        !member.hass?.connected ||
+        position === null ||
+        (state !== "open" && state !== "closed")
+      )
+        return null;
+      return position > 0 && position < 100
+        ? this.t("partial")
+        : stateText(state, this.hass?.language);
+    });
+    if (states.includes(null)) return fallback;
+    if (new Set(states).size > 1) return this.t("differentPositions");
+    return states.length > 1
+      ? `${states.length}× ${states[0]}`
+      : (states[0] ?? fallback);
+  }
+  private windowActions(view: View) {
+    return html`<div class="inline-actions">${view.settings.showButtons ? this.button(view, "open", this.t("open"), "↑", false, true) : nothing}${this.stopButton(view)}${view.settings.showButtons ? this.button(view, "close", this.t("close"), "↓", false, true) : nothing}</div>`;
+  }
   private row(view: View): ReturnType<typeof keyed> {
     const controller = view.controller;
-    const inline = view.settings.layout === "inline";
+    const inline = view.settings.layout !== "detailed";
     const group =
       controller instanceof GroupController ? controller : undefined;
     const revision = controller.revision;
@@ -355,10 +391,23 @@ export class AdvancedBlindCard extends LitElement {
           ? this.t("entityMissing")
           : (this.hass.formatEntityState?.(entity) ??
             stateText(entity.state, this.hass?.language));
-    const heading = html`<span class="icon" aria-hidden="true">▤</span><div class="heading-text">
+    const windows = windowLayout(view.settings);
+    const members =
+      controller instanceof GroupController ? controller.members : [controller];
+    const moving =
+      windows &&
+      this.hass?.connected &&
+      members.some((m) =>
+        ["opening", "closing"].includes(entityFor(m.snapshot)?.state ?? ""),
+      );
+    const accent = view.settings.accentColor;
+    const darkMode = windows ? this.hass?.themes?.darkMode : undefined;
+    const showMessages = view.settings.showStatusMessages || !!view.detailsOpen;
+    const expand = group && view.expandable ? this.expandButton(view) : nothing;
+    const heading = html`${windows ? windowIcon(members) : html`<span class="icon" aria-hidden="true">▤</span>`}<div class="heading-text">
         ${view.settings.showName ? html`<h2>${this.nameFor(view)}</h2>` : nothing}
         <div class="metadata">
-        ${view.settings.showState || !this.healthyIdle(view) ? html`<p class="state entity-state" role="status">${state}</p>` : nothing}
+        ${view.settings.showState || !this.healthyIdle(view) ? html`<p class="state entity-state" role="status" title=${windows ? state : nothing}>${windows ? this.windowState(members, state) : state}</p>` : nothing}
         ${group && (!inline || (!view.settings.showState && this.healthyIdle(view))) ? html`<p class="state">${this.t("covers", { count: view.members.length })}</p>` : nothing}
         </div>
         ${inline ? this.compactStatus(view) : nothing}
@@ -366,14 +415,13 @@ export class AdvancedBlindCard extends LitElement {
     const inlineHeading = html`<div class="heading">${heading}<button class="heading-details" type="button" aria-expanded=${String(!!view.detailsOpen)} aria-controls=${`${view.id}-details`} aria-label=${`${this.nameFor(view)} · ${this.t("progressDetails")}`}
       @pointerdown=${(event: PointerEvent) => {
         if (this.current(view, generation, revision, event))
-          this.prepareMenu(view);
+          this.cancelBeforeAction(view, event);
       }} @click=${(event: MouseEvent) => {
         if (!this.current(view, generation, revision, event)) return;
-        this.prepareMenu(view);
+        this.cancelBeforeAction(view);
         view.detailsOpen = !view.detailsOpen;
         this.requestUpdate();
-      }}><span class="detail-cue" aria-hidden="true">${view.detailsOpen ? "⌄" : "›"}</span></button></div>`;
-    const expand = group && view.expandable ? this.expandButton(view) : nothing;
+      }}>${windows ? nothing : html`<span class="detail-cue" aria-hidden="true">${view.detailsOpen ? "⌄" : "›"}</span>`}</button>${windows ? expand : nothing}</div>`;
     const sliders = keyed(
       view.inputRevision,
       html`<div class="sliders">${this.slider(view, "position", this.t("position"))}${this.slider(view, "tilt", this.t("tilt"))}</div>`,
@@ -387,25 +435,19 @@ export class AdvancedBlindCard extends LitElement {
       ${(["position", "tilt"] as const).map((axis) => html`<div id=${`${this.axisId(view, axis)}-progress`} class="progress" data-progress-axis=${axis}>${this.axisProgress(view, axis, this.report(view, axis))}</div>`)}`;
     return keyed(
       `${view.id}-${revision}`,
-      html`<section class=${`row${view.parent ? " child" : ""}${inline ? " inline" : ""}`} data-row=${view.id} data-layout=${view.settings.layout} aria-label=${this.nameFor(view)}>
-      ${inline ? html`<div class="inline-grid">${inlineHeading}${sliders}<div class="inline-actions">${view.settings.showButtons ? html`<div class="inline-arrows">${this.button(view, "open", this.t("open"), "↑", false, true)}${this.button(view, "close", this.t("close"), "↓", false, true)}</div>${this.menuButton(view)}` : nothing}${this.stopButton(view)}${expand}</div></div>` : html`<div class="heading">${heading}${expand}</div>`}
+      html`<section class=${`row${view.parent ? " child" : ""}${inline ? " inline" : ""}${windows ? " windows" : ""}`} data-accent=${accent ?? nothing} style=${accent && accent !== "auto" ? `--custom-accent:${accent}` : nothing} data-scheme=${darkMode === undefined ? nothing : darkMode ? "dark" : "light"} data-row=${view.id} data-layout=${view.settings.layout} aria-label=${this.nameFor(view)}>
+      ${windows ? html`<div class="inline-grid window-grid" data-moving=${String(!!moving)}>${inlineHeading}${sliders}${this.windowActions(view)}</div>` : inline ? html`<div class="inline-grid">${inlineHeading}${sliders}<div class="inline-actions">${view.settings.showButtons ? html`<div class="inline-arrows">${this.button(view, "open", this.t("open"), "↑", false, true)}${this.button(view, "close", this.t("close"), "↓", false, true)}</div>${this.menuButton(view)}` : nothing}${this.stopButton(view)}${expand}</div></div>` : html`<div class="heading">${heading}${expand}</div>`}
       ${
         inline && group
           ? (["position", "tilt"] as const).map((axis) => {
               const known = group.members
-                .map((member) => {
-                  const entity = entityFor(member.snapshot);
-                  return member.hass?.connected &&
-                    entity &&
-                    ["open", "closed", "opening", "closing"].includes(
-                      entity.state,
-                    )
-                    ? member.reported(axis)
-                    : null;
-                })
+                .map((member) => displayReading(member.snapshot, axis))
                 .filter((value): value is number => value !== null);
               return known.length !== group.members.length ||
-                (known.length > 1 && Math.min(...known) !== Math.max(...known))
+                (!windows &&
+                  showMessages &&
+                  known.length > 1 &&
+                  Math.min(...known) !== Math.max(...known))
                 ? html`<p class="inline-mixed-report">${this.t(axis === "position" ? "position" : "shortTilt")}: ${this.report(view, axis)}</p>`
                 : nothing;
             })
@@ -420,8 +462,8 @@ export class AdvancedBlindCard extends LitElement {
       }
       ${controller.pending && !inline ? html`<p class="pending" role="status">${this.t("sending")}</p>` : nothing}
       ${controller.error ? html`<p class="error" role="alert">${controller.errorText(this.hass?.language)}</p>` : nothing}
-      ${group && !view.expanded ? view.members.filter((member) => member.controller.error).map((member) => html`<p class="error" role="alert">${this.nameFor(member)}: ${member.controller.errorText(this.hass?.language)}</p>`) : nothing}
-      ${this.stopProgress(view)}
+      ${group && !view.expanded ? view.members.map((member) => this.memberWarning(group, member)) : nothing}
+      ${this.stopProgress(view, showMessages)}
       ${inline ? nothing : transport}
       ${group && view.expandable ? html`<div class="members" id=${`${view.id}-members`}>${view.expanded ? view.members.map((member) => this.row(member)) : nothing}</div>` : nothing}
     </section>`,
@@ -434,17 +476,17 @@ export class AdvancedBlindCard extends LitElement {
       aria-controls=${`${view.id}-members`} aria-label=${`${this.t(view.expanded ? "collapse" : "expand")} ${this.nameFor(view)}`}
       @pointerdown=${(event: PointerEvent) => {
         if (this.current(view, generation, revision, event))
-          this.cancelRelated(view);
+          this.cancelBeforeAction(view, event);
       }} @click=${(event: MouseEvent) => {
         if (!this.current(view, generation, revision, event)) return;
         this.closeMenu();
-        this.cancelRelated(view);
+        this.cancelBeforeAction(view);
         (event.currentTarget as HTMLButtonElement).focus({
           preventScroll: true,
         });
         view.expanded = !view.expanded;
         this.requestUpdate();
-      }}>${view.expanded ? "▴" : "▾"}</button>`;
+      }}>${windowLayout(view.settings) ? windowSymbol("expand") : view.expanded ? "▴" : "▾"}</button>`;
   }
   private closeMenu(focus = false) {
     const view = this.menuView;
@@ -605,14 +647,14 @@ export class AdvancedBlindCard extends LitElement {
           this.current(view, generation, revision, event) &&
           (event.currentTarget as HTMLElement).getClientRects().length
         )
-          this.prepareMenu(view);
+          this.cancelBeforeAction(view, event);
       }} @click=${(event: MouseEvent) => {
         if (
           !this.current(view, generation, revision, event) ||
           !(event.currentTarget as HTMLElement).getClientRects().length
         )
           return;
-        this.prepareMenu(view);
+        this.cancelBeforeAction(view);
         if (this.menuView === view) this.closeMenu(true);
         else {
           this.closeMenu();
@@ -622,12 +664,34 @@ export class AdvancedBlindCard extends LitElement {
         }
       }}>⋮</button>`;
   }
-  private prepareMenu(view: View) {
-    // Opening an auxiliary menu must not commit another row's keyboard edit on blur.
+  private heldDetails?: { pointerId: number; element: HTMLElement };
+  private releaseDetails(pointerId?: number) {
+    const held = this.heldDetails;
+    if (!held || (pointerId !== undefined && held.pointerId !== pointerId))
+      return;
+    held.element.style.removeProperty("min-height");
+    this.heldDetails = undefined;
+  }
+  private cancelBeforeAction(view: View, event?: PointerEvent) {
+    // Cancel before focus moves: blur otherwise commits a keyboard draft
+    // even when expansion or STOP belongs to an unrelated row.
+    const affected = new Set(this.related(view));
     for (const editing of this.allViews())
-      if (editing.controller.draft || this.pointer?.view === editing)
-        this.cancelView(editing);
-    this.cancelRelated(view);
+      if (editing.controller.draft || this.pointer?.view === editing) {
+        // Removing the preview can move STOP out from under the pointer
+        // before pointerup. Keep its space without capturing or forcing a click.
+        if (event && !this.heldDetails) {
+          const element = this.shadowRoot?.querySelector<HTMLElement>(
+            `[data-row="${editing.id}"] .control-details`,
+          );
+          if (element?.offsetHeight) {
+            element.style.minHeight = `${element.getBoundingClientRect().height}px`;
+            this.heldDetails = { pointerId: event.pointerId, element };
+          }
+        }
+        affected.add(editing);
+      }
+    for (const item of affected) this.cancelView(item);
   }
   private actionMenu(view: View) {
     return html`<div id="action-menu" class="action-menu" role="menu" tabindex="-1"
@@ -754,6 +818,12 @@ export class AdvancedBlindCard extends LitElement {
             ? { ...member.status, code: "failed" as const }
             : member.status;
           const ordinary = routineProgress(status);
+          if (
+            ordinary &&
+            !view.settings.showStatusMessages &&
+            !view.detailsOpen
+          )
+            continue;
           const label = `${status.pending && ordinary ? "◷" : progressSymbol(status)} ${ordinary ? "" : `${compactProgress(status, this.hass?.language)} · `}→ ${status.target}%`;
           individualCounts.set(label, (individualCounts.get(label) ?? 0) + 1);
         }
@@ -835,7 +905,7 @@ export class AdvancedBlindCard extends LitElement {
       .filter(Boolean)
       .join(". ");
     const quiet =
-      view.settings.layout === "inline" &&
+      view.settings.layout !== "detailed" &&
       !controller.draft &&
       !controller.pending &&
       details.every(
@@ -898,17 +968,13 @@ export class AdvancedBlindCard extends LitElement {
       this.current(view, generation, revision, event) &&
       inputRevision === view.inputRevision &&
       (event.currentTarget as HTMLElement).isConnected;
-    const inline = view.settings.layout === "inline";
+    const inline = view.settings.layout !== "detailed";
+    const windows = windowLayout(view.settings);
     const members =
       controller instanceof GroupController ? controller.members : [controller];
-    const values = members.map((member) => {
-      const entity = entityFor(member.snapshot);
-      return member.hass?.connected &&
-        entity &&
-        ["open", "closed", "opening", "closing"].includes(entity.state)
-        ? member.reported(axis)
-        : null;
-    });
+    const values = members.map((member) =>
+      displayReading(member.snapshot, axis),
+    );
     const statuses = this.axisStatuses(view, axis);
     const bar = barPresentation(
       values,
@@ -943,7 +1009,7 @@ export class AdvancedBlindCard extends LitElement {
           ? "◷"
           : visibleStatus
             ? progressSymbol(visibleStatus)
-            : bar.min !== bar.max
+            : !windows && bar.min !== bar.max
               ? "↔"
               : "";
     const indicatorText = draft
@@ -1068,15 +1134,28 @@ export class AdvancedBlindCard extends LitElement {
         }} />`;
     const targetPosition =
       bar.target === undefined ? 0 : Math.min(100, Math.max(0, bar.target));
-    const reportWidth = bar.target === undefined ? 8 : 2;
+    const strip =
+      view.settings.layout === "windows_slats" &&
+      axis === "tilt" &&
+      visual &&
+      !bar.uncertain &&
+      bar.min === bar.max;
+    const reportWidth =
+      bar.target === undefined ? (windows ? (strip ? 7 : 10) : 8) : 2;
     const angleUnknown = axis === "tilt" && (!visual || bar.uncertain);
-    return html`<section class="slider" aria-label=${label}>
-      <div class="slider-label"><label for=${id}>${visibleLabel}${group ? html`<span class=${`target-label${inline ? " sr-only" : ""}`}>${this.t("target")}</span>` : nothing}</label>${inline && indicator ? html`<span class="axis-phase" data-code=${visibleStatus?.code ?? (draft ? "preview" : "mixed")} data-tone=${bar.tone} role="status" aria-label=${indicatorText} title=${indicatorText}>${indicator}</span>` : nothing}<div class="slider-values">${revealValues ? html`<output aria-live="off" for=${id} title=${inline ? `${this.t("reported")}: ${report}` : nothing}>${inline ? this.report(view, axis, true) : displayValue}</output>` : nothing}${inline && bar.target !== undefined ? html`<span class="inline-target" aria-label=${`${this.t(draft ? "preview" : "target")}: ${bar.target}%`}>→ ${bar.target}%</span>` : nothing}</div></div>
-      <div class="range-control" data-axis=${axis} data-tone=${bar.tone} data-uncertain=${String(bar.uncertain)} data-angle-unknown=${String(angleUnknown)} data-active=${String(bar.target !== undefined)}>
+    const compactValue = inline ? this.report(view, axis, true) : displayValue;
+    const shown = windows
+      ? !group && bar.uncertain
+        ? "?"
+        : compactValue.replace("%", "\u00a0%")
+      : compactValue;
+    return html`<section class="slider" aria-label=${label} data-wide=${windows && (bar.min !== bar.max || bar.uncertain) ? "true" : nothing}>
+      <div class="slider-label"><label for=${id}>${visibleLabel}${group ? html`<span class=${`target-label${inline ? " sr-only" : ""}`}>${this.t("target")}</span>` : nothing}</label>${inline && indicator ? html`<span class="axis-phase" data-code=${visibleStatus?.code ?? (draft ? "preview" : "mixed")} data-tone=${bar.tone} role="status" aria-label=${indicatorText} title=${indicatorText}>${indicator}</span>` : nothing}<div class="slider-values">${revealValues ? html`<output aria-live="off" for=${id} title=${inline ? `${this.t("reported")}: ${report}` : nothing}>${shown}</output>` : nothing}${inline && bar.target !== undefined ? html`<span class="inline-target" aria-label=${`${this.t(draft ? "preview" : "target")}: ${bar.target}%`}>→ ${bar.target}%</span>` : nothing}</div></div>
+      <div class="range-control" data-mixed=${windows && bar.min !== bar.max ? "true" : nothing} data-axis=${axis} data-tone=${bar.tone} data-uncertain=${String(bar.uncertain)} data-angle-unknown=${String(angleUnknown)} data-active=${String(bar.target !== undefined)}>
         <div class="range-track" aria-hidden="true">
           <span class="range-fill" style=${`width:${bar.min}%`}></span>
           <span class="range-mixed" style=${`inset-inline-start:${bar.min}%;width:${bar.max - bar.min}%`}></span>
-          ${axis === "tilt" && !angleUnknown && visual ? html`<span class="range-lamella">${Array.from({ length: 20 }, (_, i) => html`<span style=${`--slat-size:${((lamellaWidth((i / 19) * 100, visual) ?? 0) / 8) * 100}%`}></span>`)}</span>` : nothing}
+          ${strip ? slatStrip(bar.min, visual) : !windows && axis === "tilt" && !angleUnknown && visual ? html`<span class="range-lamella">${Array.from({ length: 20 }, (_, i) => html`<span style=${`--slat-size:${((lamellaWidth((i / 19) * 100, visual) ?? 0) / 8) * 100}%`}></span>`)}</span>` : nothing}
           ${!bar.uncertain && bar.min === bar.max ? html`<span class="range-report" style=${`width:${reportWidth}px;inset-inline-start:clamp(0px, calc(${bar.min}% - ${reportWidth / 2}px), calc(100% - ${reportWidth}px))`}></span>` : nothing}
           ${bar.target !== undefined && !draft ? html`<span class="range-target" style=${`inset-inline-start:clamp(0px, calc(${targetPosition}% - 4px), calc(100% - 8px))`}></span>` : nothing}
         </div>
@@ -1166,7 +1245,22 @@ export class AdvancedBlindCard extends LitElement {
     const text = progressLabels(this.hass.language);
     return html`<p class="ha-motion" role="status" aria-live="polite"><span aria-hidden="true" class=${animate ? "motion-icon" : ""}>↕</span> ${entity.state === "opening" ? text.opening : text.closing}</p>`;
   }
-  private stopProgress(view: View) {
+  private memberWarning(group: GroupController, member: View) {
+    const controller = member.controller;
+    if (!(controller instanceof CoverController)) return nothing;
+    const warning = group.individualStopWarning(controller);
+    if (!controller.error && !warning) return nothing;
+    const labels = progressLabels(this.hass?.language);
+    const messages = [
+      controller.error ? controller.errorText(this.hass?.language) : "",
+      warning?.failed && !controller.stopErrorText(this.hass?.language)
+        ? labels.stopFailed
+        : "",
+      warning?.unconfirmed ? labels.stopUnconfirmed : "",
+    ].filter(Boolean);
+    return html`<p class="error" role="alert">${this.nameFor(member)}: ${messages.join(" · ")}</p>`;
+  }
+  private stopProgress(view: View, showMessages: boolean) {
     const controller = view.controller;
     const text = progressLabels(this.hass?.language);
     const message = (status: string, failed = false): string =>
@@ -1183,14 +1277,28 @@ export class AdvancedBlindCard extends LitElement {
                 : status === "replaced"
                   ? text.replaced
                   : text.skipped;
+    const routine = (status: string, failed: boolean) =>
+      !failed &&
+      (status === "accepted" || status === "sending" || status === "replaced");
     if (controller instanceof CoverController) {
       const status = controller.progress.stopStatus();
+      if (
+        !showMessages &&
+        status &&
+        routine(status, controller.progress.stopFailed())
+      )
+        return nothing;
       return status
         ? html`<p class="stop-progress" role="status" aria-live="polite">■ ${message(status, controller.progress.stopFailed())}</p>`
         : nothing;
     }
     const stops = controller.stopProgress();
-    if (!stops.length) return nothing;
+    if (
+      !stops.length ||
+      (!showMessages &&
+        stops.every((stop) => routine(stop.status, stop.failed)))
+    )
+      return nothing;
     const counts = new Map<string, number>();
     for (const stop of stops) {
       const label = message(stop.status, stop.failed);
@@ -1239,7 +1347,7 @@ export class AdvancedBlindCard extends LitElement {
       controller.requested?.axis === axis
     )
       return true;
-    if (view.settings.layout === "inline")
+    if (view.settings.layout !== "detailed")
       return this.axisStatuses(view, axis).some(
         (status) => !quietResult(status),
       );
@@ -1280,7 +1388,7 @@ export class AdvancedBlindCard extends LitElement {
                 this.current(view, generation, revision, event) &&
                 (event.currentTarget as HTMLElement).getClientRects().length
               )
-                this.prepareMenu(view);
+                this.cancelBeforeAction(view, event);
             }
           : nothing
       }
@@ -1295,12 +1403,12 @@ export class AdvancedBlindCard extends LitElement {
                 ?.getElementById(`${view.id}-menu-toggle`)
                 ?.getClientRects().length))
         ) {
-          if (compact) this.prepareMenu(view);
+          if (compact) this.cancelBeforeAction(view);
           this.prepare(view);
           void view.controller.perform(action);
           if (inMenu) this.closeMenu(true);
         }
-      }}><span class="button-symbol" aria-hidden="true">${symbol}</span><span>${this.t(action === "open" ? "up" : "down")}</span></button>`;
+      }}><span class="button-symbol" aria-hidden="true">${windowLayout(view.settings) ? windowSymbol(action === "open" ? "open" : "close") : symbol}</span><span>${this.t(action === "open" ? "up" : "down")}</span></button>`;
   }
   private stopButton(view: View) {
     const generation = this.generation,
@@ -1312,17 +1420,18 @@ export class AdvancedBlindCard extends LitElement {
       ?disabled=${reason !== null} title=${reason ?? this.t("stopHelp")} aria-description=${reason ?? ""}
       @pointerdown=${(event: PointerEvent) => {
         if (this.current(view, generation, revision, event))
-          this.cancelRelated(view);
+          this.cancelBeforeAction(view, event);
       }}
       @click=${(event: MouseEvent) => {
         if (this.current(view, generation, revision, event)) {
           this.closeMenu();
-          this.cancelRelated(view);
+          this.cancelBeforeAction(view);
           void view.controller.stop();
         }
-      }}><span class="button-symbol" aria-hidden="true">■</span><span>${this.t("stop")}</span></button>`;
+      }}><span class="button-symbol" aria-hidden="true">${windowLayout(view.settings) ? windowSymbol("stop") : "■"}</span><span>${this.t("stop")}</span></button>`;
   }
-  static styles = css`
+  static styles = [
+    css`
     :host { display: block; container: blind-card / inline-size; }
     ha-card { display: block; padding: 0; color: var(--primary-text-color, #212121);
       background: transparent; border: 0; box-shadow: none; }
@@ -1414,6 +1523,19 @@ export class AdvancedBlindCard extends LitElement {
     .inline-grid .slider-values { gap:2px; margin-inline-start:auto; min-width:0; overflow:hidden; }
     .inline-grid output { font-size:11px; line-height:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
     .inline-target { font-size:11px; line-height:16px; white-space:nowrap; font-variant-numeric:tabular-nums; }
+    .row[data-layout="inline"] > .inline-grid .slider-values {
+      flex-wrap:wrap;justify-content:flex-end;overflow:visible;
+    }
+    .row[data-layout="inline"] > .inline-grid output {
+      white-space:normal;overflow:visible;overflow-wrap:anywhere;text-align:end;
+    }
+    .row[data-accent] {--row-accent:var(--custom-accent)}
+    .row[data-accent="auto"] {--row-accent:var(--primary-color,#03a9f4)}
+    .row[data-accent]:not(.windows) > :is(.heading,.inline-grid,.sliders,.buttons) {
+      --primary-color:var(--row-accent);
+      --slat-ink:color-mix(in srgb,var(--row-accent) 60%,var(--secondary-background-color,#e5e7eb));
+    }
+    .row[data-accent]:not(.windows) > :is(.heading,.inline-grid) :is(.expand,.detail-cue) {color:var(--row-accent)}
     .axis-phase { font-size:11px; line-height:16px; color:var(--primary-color, #03a9f4); }
     .axis-phase[data-tone="caution"] { color:var(--warning-color, #a56800); }
     .axis-phase[data-tone="error"] { color:var(--error-color, #db4437); }
@@ -1428,7 +1550,7 @@ export class AdvancedBlindCard extends LitElement {
     .range-mixed { background:repeating-linear-gradient(120deg, var(--range-color) 0 2px, transparent 2px 5px); opacity:.75; }
     .range-lamella { position:absolute; inset:0; display:flex; }
     .range-lamella > span { flex:1 1 0; position:relative; }
-    .range-lamella > span::before { content:""; position:absolute; inset-block:0; inset-inline-start:0; width:var(--slat-size, 100%); background:color-mix(in srgb, var(--primary-text-color, #212121) 16%, var(--secondary-background-color, #e5e7eb)); }
+    .range-lamella > span::before { content:""; position:absolute; inset-block:0; inset-inline-start:0; width:var(--slat-size, 100%); background:var(--slat-ink,color-mix(in srgb, var(--primary-text-color, #212121) 16%, var(--secondary-background-color, #e5e7eb))); }
     .range-control[data-axis="tilt"] .range-fill { display:none; }
     .range-control[data-axis="tilt"] .range-mixed { z-index:1; opacity:.45; }
     .range-target, .range-report { position:absolute; z-index:2; top:0; bottom:0; box-sizing:border-box; border-radius:8px; border:1px solid #41454a; background:linear-gradient(90deg, #fff 0 2px, #41454a 2px 4px, #fff 4px); }
@@ -1480,9 +1602,20 @@ export class AdvancedBlindCard extends LitElement {
     .motion-icon { display: inline-block; color: var(--primary-color, #03a9f4); animation: motion-pulse 1s ease-in-out infinite alternate; }
     @keyframes motion-pulse { from { opacity: 0.45; } to { opacity: 1; } }
     @media (prefers-reduced-motion: reduce) { .motion-icon { animation: none; } }
-  `;
+  `,
+    windowStyles,
+  ];
 }
 
 if (!customElements.get("advanced-blind-card")) {
   customElements.define("advanced-blind-card", AdvancedBlindCard);
+  const registry = window as Window & {
+    customCards?: Array<{ type: string; name: string }>;
+  };
+  registry.customCards ??= [];
+  const cards = registry.customCards;
+  const type = "advanced-blind-card";
+  if (!cards.some((card) => card.type === type)) {
+    cards.push({ type, name: "Advanced Blind Card" });
+  }
 }

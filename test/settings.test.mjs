@@ -37,6 +37,7 @@ test("legacy YAML gets immutable display defaults and preserves the original def
     assert.deepEqual(options(scope), [true, true, true, true]);
     assert.equal(scope.positionStep, 10);
     assert.equal(scope.layout, "detailed");
+    assert.equal(scope.showStatusMessages, true);
     assert.equal(scope.tiltStep, 10);
     assert.deepEqual(scope.tiltVisual, {
       mode: "single",
@@ -67,6 +68,39 @@ test("layout inherits card to group to member with an explicit detailed override
   assert.equal(overridden.layout, "detailed");
   assert.equal(overridden.members[0].layout, "inline");
   assert.equal(overridden.members[1].layout, "detailed");
+});
+
+test("routine messages inherit without changing values or state", () => {
+  const group = parseConfig(
+    grouped(
+      { show_status_messages: false },
+      {},
+      { show_status_messages: true },
+    ),
+  ).rows[0];
+  assert.equal(group.showStatusMessages, false);
+  assert.equal(group.members[0].showStatusMessages, true);
+  assert.equal(group.members[1].showStatusMessages, false);
+  assert.equal(group.showState, true);
+  assert.equal(group.showValues, true);
+});
+
+test("window layouts inherit independently and allow legacy overrides", () => {
+  for (const [layout, other] of [
+    ["windows", "windows_slats"],
+    ["windows_slats", "windows"],
+  ]) {
+    const group = parseConfig(grouped({ layout }, {}, { layout: "inline" }))
+      .rows[0];
+    assert.equal(group.layout, layout);
+    assert.equal(group.members[0].layout, "inline");
+    assert.equal(group.members[1].layout, layout);
+    const custom = parseConfig(
+      grouped({ layout: "detailed" }, { layout: other }, { layout }),
+    ).rows[0];
+    assert.equal(custom.members[0].layout, layout);
+    assert.equal(custom.members[1].layout, other);
+  }
 });
 
 test("invalid layouts at every scope are rejected without accepting aliases or coerced values", () => {
@@ -221,7 +255,13 @@ test("malformed settings are rejected at every scope with an exact field path", 
   for (const [config, path] of scopes)
     for (const visual of invalidVisual)
       assert.throws(() => parseConfig(config(visual)), path);
-  for (const key of ["show_buttons", "show_name", "show_state", "show_values"])
+  for (const key of [
+    "show_buttons",
+    "show_name",
+    "show_state",
+    "show_values",
+    "show_status_messages",
+  ])
     for (const value of [null, 0, 1, [], {}, "false"]) {
       assert.throws(
         () => parseConfig(grouped({ [key]: value })),
@@ -477,4 +517,42 @@ test("invalid target step values identify the exact key at every configuration s
             error.detail.key === "stepInvalid",
         );
     }
+});
+
+test("accent inherits through groups with optional local and theme overrides", () => {
+  const parent = { accent_color: "#123ABC" };
+  const group = parseConfig(
+    grouped(parent, { accent_color: "#de1234" }, { accent_color: "auto" }),
+  ).rows[0];
+  assert.equal(group.accentColor, "#de1234");
+  assert.equal(group.members[0].accentColor, "auto");
+  assert.equal(group.members[1].accentColor, "#de1234");
+  assert.equal(
+    parseConfig(grouped(parent)).rows[0].members[0].accentColor,
+    "#123ABC",
+  );
+  assert.equal(parseConfig(grouped()).rows[0].accentColor, undefined);
+  for (const accent_color of [
+    "red",
+    "#fff",
+    "",
+    null,
+    true,
+    "#fff;display:none",
+    "var(--color)",
+    123,
+  ]) {
+    assert.throws(
+      () => parseConfig(grouped({ accent_color })),
+      /card\.accent_color/,
+    );
+    assert.throws(
+      () => parseConfig(grouped({}, { accent_color })),
+      /blinds\[0\]\.accent_color/,
+    );
+    assert.throws(
+      () => parseConfig(grouped({}, {}, { accent_color })),
+      /entities\[0\]\.accent_color/,
+    );
+  }
 });

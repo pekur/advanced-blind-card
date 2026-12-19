@@ -6,11 +6,12 @@ Group readings show ranges and uncertainty. Loading or expanding the card never
 synchronizes motors.
 
 **Latest stable release: [0.1.1](https://github.com/pekur/advanced-blind-card/releases/tag/v0.1.1).**
-Available in the default HACS catalog. Choose the default `detailed` layout or
-compact `inline` controls. See [compatibility and limits](#compatibility-and-limits)
-for integration requirements and support limitations.
+Available in the default HACS catalog. This README describes the
+`0.2.0-beta.1` candidate, including two new window layouts, accent colors and
+the visual editor for blinds and groups. For the stable release, see the
+[0.1.1 documentation](https://github.com/pekur/advanced-blind-card/tree/v0.1.1#readme).
 
-![Advanced Blind Card showing a single blind and an expanded group](images/advanced-blind-card.png)
+![Windows and Windows with slats layouts showing an expanded group in light and dark themes](images/window-layouts.png)
 
 Example from the card with simulated entities and generic names.
 
@@ -33,15 +34,20 @@ Example from the card with simulated entities and generic names.
 
 1. Open **HACS** in Home Assistant and search for **Advanced Blind Card**.
    If needed, filter by type **Dashboard**.
-2. Open the card's repository and select **Download**. Use the latest stable
-   release from the default catalog.
+2. Open the card's repository and select **Download**, or use **Redownload**
+   from the repository menu if the card is already installed. In the version
+   selector, choose `0.1.1` for the stable release. To try the beta once it is
+   published, choose `0.2.0-beta.1` under **Need a different version?**.
 3. Verify that the card has one **JavaScript module** dashboard resource,
    normally `/hacsfiles/advanced-blind-card/advanced-blind-card.js` with a cache query.
    If HACS has not registered it automatically, add that URL in your dashboard
    resources. Avoid a second resource for a manual copy of the same card.
-4. Fully reload the dashboard. Add a **Manual** card and paste the
-   [configuration below](#configuration), replacing the example entity IDs.
-   The card does not provide automatic entity selection in the card picker.
+4. Fully reload the dashboard.
+   - **Stable 0.1.1.** Add a **Manual** card and follow the
+     [stable configuration example](https://github.com/pekur/advanced-blind-card/tree/v0.1.1#configuration).
+   - **Beta 0.2.0-beta.1.** Choose **Advanced Blind Card** in the card picker
+     and select your entities under **Blinds and groups**, or use the
+     [example YAML below](#configuration).
 
 If the card is not visible, check the active filters and allow HACS to refresh
 its catalog.
@@ -68,14 +74,14 @@ or [build it from source](#development). Copy the JS into `www/` within your
 Home Assistant configuration directory. This is a dashboard resource, not a
 `custom_components` integration.
 
-Register one **JavaScript module** dashboard resource. For version 0.1.1:
+Register one **JavaScript module** dashboard resource. For the beta build:
 
 ```text
-/local/advanced-blind-card.js?v=0.1.1
+/local/advanced-blind-card.js?v=0.2.0-beta.1
 ```
 
-Fully reload the dashboard, then add a **Manual** card using the
-[configuration below](#configuration). On update, replace the JS file and change
+Fully reload the dashboard and follow the steps above for the version you
+installed. On update, replace the JS file and change
 the existing resource's query suffix to the new version or build hash before
 reloading. Use a new cache suffix whenever you replace the JS file.
 
@@ -120,8 +126,8 @@ Open / Close; STOP remains visible**, with the same capability and availability
 checks.
 Groups start collapsed; `expandable` defaults to `true`, and `false`
 hides the expansion control. Expansion is local UI state and never moves motors.
-The [visual editor](#language-accessibility-and-visual-editor) supports global options;
-covers, groups and member overrides use YAML.
+The [visual editor](#language-accessibility-and-visual-editor) in the development
+build also supports selecting covers, managing groups and ordering members.
 
 Group readings show the actual range (such as 40–60%), plus unknown, unavailable,
 or unsupported members. They never substitute an average. Group sliders select an
@@ -141,17 +147,25 @@ measured angles.
 
 Slider movement previews locally; releasing the pointer or a slider key sends one
 command. Escape or a cancelled pointer gesture discards the preview. Incoming state updates do not
-interrupt an active edit. A keyboard edit also commits on focus loss.
+interrupt an active edit. A keyboard edit also commits on ordinary focus loss.
+Pressing STOP or expanding or collapsing a group cancels unfinished slider
+previews across the card before focus moves, including edits in other rows.
 Switching away from the page or losing pointer capture discards an active drag.
 
-Both layouts use a graduated tilt scale. It
-illustrates the configured visual mapping across the track, not a measured
-physical angle; service values are never inverted.
+The graduated scales in `detailed` and `inline` illustrate the configured visual
+mapping. Window layouts use the same mapping in each pane. All angles are
+illustrative. Visual inversion never changes service values.
 Unknown values are labeled and cannot send slider commands. Actions require the
 entity's matching capability, an available service, and a connected Home Assistant.
 STOP independently invokes supported lift-stop and tilt-stop services and remains
 available while movement requests await a response. Errors are shown in the card.
 Rendering, initialization, and state updates never command a motor.
+
+Set `show_status_messages: false` to hide routine STOP notices, duplicate
+inline range lines and routine individual progress summaries in a group.
+Open row details to see the messages in compact layouts. Mixed ranges remain
+on the sliders. Failures, skipped members, unavailable readings and unconfirmed
+STOP responses stay visible. A service response cannot prove physical rest.
 
 ## Command progress
 
@@ -186,17 +200,19 @@ the current card instance and is cleared on configuration replacement or removal
 The following options inherit **card → row → group member**. A child overrides
 only explicitly supplied fields. Names, entity IDs, and `expandable` do not inherit.
 
-| Option                  | Default                                | Effect                                           |
-| ----------------------- | -------------------------------------- | ------------------------------------------------ |
-| `tilt_visual.mode`      | `single`                               | Preset: `single` or `bidirectional`              |
-| `tilt_visual.min_angle` | `-90`                                  | Minimum illustrative angle, from `-90` to `90`   |
-| `tilt_visual.max_angle` | `0` for single, `90` for bidirectional | Maximum angle; must exceed the minimum           |
-| `tilt_visual.invert`    | `false`                                | Reverse visual mapping only                      |
-| `show_buttons`          | `true`                                 | Show Open / Close; STOP remains                  |
-| `show_name`             | `true`                                 | Show the heading name                            |
-| `show_state`            | `true`                                 | Show the ordinary idle state                     |
-| `show_values`           | `true`                                 | Show ordinary idle percentage labels             |
-| `layout`                | `detailed`                             | `detailed` or `inline`; inherits to rows/members |
+| Option                  | Default                                | Effect                                                                       |
+| ----------------------- | -------------------------------------- | ---------------------------------------------------------------------------- |
+| `tilt_visual.mode`      | `single`                               | Preset: `single` or `bidirectional`                                          |
+| `tilt_visual.min_angle` | `-90`                                  | Minimum illustrative angle, from `-90` to `90`                               |
+| `tilt_visual.max_angle` | `0` for single, `90` for bidirectional | Maximum angle; must exceed the minimum                                       |
+| `tilt_visual.invert`    | `false`                                | Reverse visual mapping only                                                  |
+| `show_buttons`          | `true`                                 | Show Open / Close; STOP remains                                              |
+| `show_name`             | `true`                                 | Show the heading name                                                        |
+| `show_state`            | `true`                                 | Show the ordinary idle state                                                 |
+| `accent_color`          | Layout default                         | Accent for all layouts as quoted `"#RRGGBB"` or `auto`                       |
+| `show_status_messages`  | `true`                                 | Show routine STOP messages and duplicate inline ranges                       |
+| `show_values`           | `true`                                 | Show ordinary idle percentage labels                                         |
+| `layout`                | `detailed`                             | `detailed`, `inline`, `windows` or `windows_slats`; inherits to rows/members |
 
 Angles use **0° = horizontal** and ±90° = vertical. The default single range
 −90°→0° maps 0% to vertical and 100% to horizontal in the illustration.
@@ -269,14 +285,14 @@ are independent of the step size.
 
 ## Layouts
 
-The default `layout: detailed` uses the tile layout. Both layouts use filled
-position tracks and graduated tilt sliders. The optional
+Choose a layout in the visual editor or set `layout` in YAML. The default
+`detailed` tile and `inline` row retain their graduated tilt scales. The optional
 `layout: inline` keeps both sliders, supported STOP and Open / Close controls
 in one row when space permits. On narrow cards the sliders move below the
 heading. The group arrow expands directly to members, whose layout inherits from
 the group unless explicitly overridden.
 
-The tilt bar uses a fixed graduated lamella scale based on the configured angle
+In the inline layout the tilt bar uses a fixed graduated lamella scale based on the configured angle
 and inversion. Mixed or
 incomplete group readings are also shown in full below the row; unknown readings
 or incompatible mappings do not invent a common angle. Targets appear above the
@@ -319,6 +335,44 @@ Expanded members, long names, errors, motion and unresolved targets can increase
 the height. Important readings and results remain visible;
 ordinary idle gesture instructions stay available to assistive technology.
 
+### Accent colors
+
+The optional `accent_color` applies to all four layouts. Choose a preset,
+use the color picker or enter a six-digit hex value. Quote hex colors in YAML.
+Use `auto` to follow the Home Assistant theme's primary color. A row inherits
+the card color and each expanded member inherits its group color. Remove a
+row override in the editor to resume inheritance.
+
+```yaml
+type: custom:advanced-blind-card
+layout: windows_slats
+accent_color: auto
+blinds:
+  - entity: cover.bedroom
+    accent_color: "#B39DDB"
+  - entity: cover.office
+```
+
+### Window layouts
+
+Set `layout: windows` for a striped tilt track or `layout: windows_slats` for
+a row of rotating slats. Changing just this field keeps existing blinds and
+steps. A group or member can override the layout in YAML.
+- Each pane represents one cover in configuration order. Its shade height uses
+  reported position, and stripe thickness uses that cover's tilt mapping.
+  A question mark indicates missing position. A flat shade indicates missing
+  tilt. The group icon stays visible when collapsed.
+- Select the group name or chevron to expand a group. Select the window icon
+  for command details. The whole heading opens details for a single cover.
+- The slats represent a known shared reading with a common mapping. Mixed
+  readings use a hatched range. Unknown or incompatible angles show no
+  shared slats. During a drag, the preview target stays separate from the
+  reported reading. A new target never moves the window icon by itself.
+- Normal rows are 68 px high on desktop. At card widths up to 455 px the
+  sliders move below the heading and actions, with a typical height of 96 px.
+  Very narrow cards, errors and longer text can use more space.
+  `show_buttons: false` keeps STOP available and hides the arrows.
+
 ### Detailed tile layout
 
 The position and tilt controls sit side by side, switching to a single column
@@ -345,12 +399,24 @@ changes use polite announcements. Names remain accessible when headings are hidd
 and expansion retains focus on its button. Screen-reader compatibility is not
 guaranteed.
 
-The visual editor for an existing card changes only global `layout`, `show_buttons`,
-`show_name`, `show_state`, `show_values`, `position_step`, `tilt_step`, and
-`tilt_visual` options. Edit `blinds`,
-groups and member overrides in YAML. Their configuration and dashboard layout and
-visibility metadata are preserved when global options change. Row/member overrides
-still take precedence. There is no automatic entity selection or card-picker setup.
+Choose **Advanced Blind Card** in the dashboard card picker. Open **Blinds and
+groups** to edit an existing card. Start with **Add
+blind** or **Add group** and select the desired `cover` entities. A group
+requires at least two distinct members. The editor keeps incomplete additions
+local until the configuration validates. Each cover can appear only once.
+
+![Visual editor for blinds and groups with a live card preview and accent color controls](images/visual-editor.png)
+
+Use the arrows to reorder rows or group members. The × button removes an
+entry from this card. Give rows and members optional names and layouts, and
+choose whether users can expand each group. Existing IDs stay selectable if
+their entities are temporarily missing from Home Assistant.
+
+The visual editor supports card and row colors plus global `layout`, `show_buttons`,
+`show_name`, `show_state`, `show_values`, `show_status_messages`, `position_step`, `tilt_step`, and
+`tilt_visual` options. Additional overrides such as member colors and individual
+steps can be configured in YAML. The editor preserves these options along with
+dashboard layout and visibility metadata.
 
 Select **Default** to remove a global override; empty angle fields remove explicit
 bounds. Display flags default to true, `mode` to `single`, and `invert` to false.

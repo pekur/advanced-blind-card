@@ -9,6 +9,7 @@ export interface HassEntity {
 
 export interface HomeAssistant {
   connected: boolean;
+  themes?: { darkMode?: boolean };
   language?: string;
   states: Record<string, HassEntity | undefined>;
   services: Record<string, Record<string, unknown> | undefined>;
@@ -35,11 +36,13 @@ export const defaultTiltVisual: TiltVisual = Object.freeze({
   invert: false,
 });
 export interface RowSettings {
-  readonly layout: "detailed" | "inline";
+  readonly accentColor?: string;
+  readonly layout: "detailed" | "inline" | "windows" | "windows_slats";
   readonly showButtons: boolean;
   readonly showName: boolean;
   readonly showState: boolean;
   readonly showValues: boolean;
+  readonly showStatusMessages: boolean;
   readonly positionStep: number;
   readonly tiltStep: number;
   readonly tiltVisual: TiltVisual;
@@ -94,12 +97,14 @@ const booleanOptions = {
   show_name: "showName",
   show_state: "showState",
   show_values: "showValues",
+  show_status_messages: "showStatusMessages",
 } as const;
 const stepOptions = {
   position_step: "positionStep",
   tilt_step: "tiltStep",
 } as const;
 const optionKeys = [
+  "accent_color",
   ...Object.keys(booleanOptions),
   ...Object.keys(stepOptions),
   "tilt_visual",
@@ -119,8 +124,22 @@ function settingsFor(
     ...parent,
     tiltVisual: { ...parent.tiltVisual },
   };
+  const accent = value.accent_color;
+  if (accent !== undefined) {
+    if (
+      typeof accent !== "string" ||
+      (accent !== "auto" && !/^#[a-fA-F0-9]{6}$/.test(accent))
+    )
+      throw new MessageError("invalidAccent", { path: `${path}.accent_color` });
+    explicit.accentColor = accent;
+  }
   if (value.layout !== undefined) {
-    if (value.layout !== "detailed" && value.layout !== "inline")
+    if (
+      value.layout !== "detailed" &&
+      value.layout !== "inline" &&
+      value.layout !== "windows" &&
+      value.layout !== "windows_slats"
+    )
       throw new MessageError("layoutInvalid", { path: `${path}.layout` });
     explicit.layout = value.layout;
   }
@@ -179,11 +198,13 @@ function settingsFor(
   return {
     explicit,
     resolved: Object.freeze({
+      ...(explicit.accentColor ? { accentColor: explicit.accentColor } : {}),
       layout: explicit.layout ?? "detailed",
       showButtons: explicit.showButtons ?? true,
       showName: explicit.showName ?? true,
       showState: explicit.showState ?? true,
       showValues: explicit.showValues ?? true,
+      showStatusMessages: explicit.showStatusMessages ?? true,
       positionStep: explicit.positionStep ?? 10,
       tiltStep: explicit.tiltStep ?? 10,
       tiltVisual: Object.freeze({
@@ -196,6 +217,25 @@ function settingsFor(
   };
 }
 
+const dashboardOptions = [
+  "view_layout",
+  "grid_options",
+  "layout_options",
+  "visibility",
+];
+
+export function isNewCard(
+  value: unknown,
+): value is Record<string, unknown> & { type: string } {
+  return (
+    isRecord(value) &&
+    value.type === "custom:advanced-blind-card" &&
+    Object.keys(value).every(
+      (key) => key === "type" || dashboardOptions.includes(key),
+    )
+  );
+}
+
 export function parseConfig(value: unknown): CardConfig {
   if (!isRecord(value) || value.type !== "custom:advanced-blind-card") {
     throw new MessageError("type");
@@ -204,10 +244,7 @@ export function parseConfig(value: unknown): CardConfig {
     "type",
     "blinds",
     ...optionKeys,
-    "view_layout",
-    "grid_options",
-    "layout_options",
-    "visibility",
+    ...dashboardOptions,
   ]);
   for (const key of Object.keys(value)) {
     if (!allowed.has(key))

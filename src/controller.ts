@@ -45,15 +45,15 @@ export class CoverController extends SliderController {
     return this.errorText();
   }
   errorText(language?: string) {
-    return (
-      noticeText(this.failure, language) ||
-      this.stopFailures
-        .map(
-          (r) =>
-            `${text(r.action === "stopTilt" ? "tilt" : "position", language)} / ${text("stop", language)}: ${noticeText(r.reason ?? "", language)}`,
-        )
-        .join(" ")
-    );
+    return this.stopErrorText(language) || noticeText(this.failure, language);
+  }
+  stopErrorText(language?: string) {
+    return this.stopFailures
+      .map(
+        (r) =>
+          `${text(r.action === "stopTilt" ? "tilt" : "position", language)} / ${text("stop", language)}: ${noticeText(r.reason ?? "", language)}`,
+      )
+      .join(" ");
   }
   get config() {
     return this._config;
@@ -189,15 +189,21 @@ export class CoverController extends SliderController {
       (action) => !this.reason(action),
     );
     if (!guard() || supported.length === 0) {
-      this.failure = notice(
-        !guard()
-          ? "cancelled"
-          : (this.reasonKey("stop") ??
-              this.reasonKey("stopTilt") ??
-              "stopUnavailable"),
+      const reason = !guard()
+        ? "cancelled"
+        : (this.reasonKey("stop") ??
+          this.reasonKey("stopTilt") ??
+          "stopUnavailable");
+      const skipped = notice(
+        reason === "stopSending" ? "stopAlreadyPending" : reason,
       );
-      this.notify();
-      return [this.result("stop", "skipped", this.failure)];
+      // The active STOP owns the member's feedback. Report a duplicate only
+      // as a skipped command to the caller, including a group issuing STOP.
+      if (reason !== "stopSending") {
+        this.failure = skipped;
+        this.notify();
+      }
+      return [this.result("stop", "skipped", skipped)];
     }
     const epoch = this.epoch;
     const id = ++this.sequence;

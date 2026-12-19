@@ -197,6 +197,6 @@ Nevytvářet automaticky `next-implementer-prompt.md`, přepisované handoff sou
 - Minimum podporovaných HA/HACS verzí, hash JS přímo na HA serveru, aktualizace mezi dvěma vydanými verzemi a skutečný rollback zůstávají neověřené. Ostatní reálné motorové, mobilní a přístupnostní mezery uvedené v README zůstávají otevřené; instalace stejné bety je neuzavírá.
 - Jak přesně vypadá mapování `current_tilt_position` na skutečný úhel u různých motorů; v1 použije konfigurovatelné lineární vizuální mapování.
 - Jak nejlépe zobrazit skupinové rozsahy na velmi úzkém mobilním displeji.
-- Grafický editor pokrývá globální volby; definice entit, skupin a jejich přepsání zůstává v YAML.
+- Grafický editor kandidáta 0.2.0-beta.1 pokrývá globální volby, barvy řádků a správu žaluzií a skupin. Individuální kroky a barvy členů lze nastavit v YAML.
 
 Kód a dokumentaci držet minimální, idiomatické a snadno reviewovatelné. Nevytvářet obecný framework, plugin systém ani dlouhou dokumentaci bez aktuální potřeby.

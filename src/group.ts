@@ -85,6 +85,21 @@ export class GroupController extends SliderController {
       })),
     };
   }
+  // A member's own STOP has no group result. A failed channel is known
+  // even while another channel is still awaiting a service response.
+  individualStopWarning(member: CoverController) {
+    const attempt = member.progress.stopAttempt;
+    if (
+      !attempt ||
+      this.stops.some(
+        (entry) => entry.member === member && entry.attempt === attempt,
+      )
+    )
+      return;
+    const failed = member.progress.stopFailed();
+    const unconfirmed = member.progress.stopStatus() === "unconfirmed";
+    if (failed || unconfirmed) return { failed, unconfirmed };
+  }
   stopProgress() {
     return this.stops.map(({ member, attempt }) => ({
       entity: member.config?.entity ?? "",

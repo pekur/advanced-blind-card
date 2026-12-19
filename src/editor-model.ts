@@ -1,5 +1,26 @@
 import { errorNotice, MessageError, type Notice } from "./localize.ts";
-import { parseConfig } from "./model.ts";
+import { isNewCard, parseConfig } from "./model.ts";
+
+export interface BlindDraft {
+  name?: string;
+  entity?: string;
+  layout?: string;
+  expandable?: boolean;
+  entities?: BlindDraft[];
+  accent_color?: string;
+}
+
+export type BlindEdit =
+  | { kind: "add"; group?: boolean }
+  | { kind: "remove"; index: number }
+  | { kind: "move"; index: number; offset: -1 | 1 }
+  | {
+      kind: "set";
+      index: number;
+      field: "name" | "entity" | "layout";
+      value: string;
+    }
+  | { kind: "expandable"; index: number; value: boolean };
 
 export type EditorField =
   | "layout"
@@ -7,6 +28,7 @@ export type EditorField =
   | "show_name"
   | "show_state"
   | "show_values"
+  | "show_status_messages"
   | "position_step"
   | "tilt_step"
   | "mode"
@@ -19,6 +41,7 @@ const globalFields = new Set([
   "show_name",
   "show_state",
   "show_values",
+  "show_status_messages",
   "position_step",
   "tilt_step",
 ]);
@@ -31,25 +54,117 @@ export class ConfigDraft {
   private emitted = "";
   private pending = new Set<string>();
   editable = false;
+  startedEmpty = false;
   error: Notice = "";
   setConfig(value: unknown) {
     // HA echoes valid changes. Keep any newer local invalid edit on that echo.
     const encoded = JSON.stringify(value);
     const echoed = this.pending.delete(encoded);
     if (this.editable && (echoed || encoded === this.emitted)) return;
+    if (this.editable && this.startedEmpty && isNewCard(value)) {
+      const previous = JSON.parse(this.emitted);
+      if (isNewCard(previous)) {
+        // HA can edit dashboard metadata before the first valid blind is emitted.
+        for (const key of Object.keys(previous)) delete this.raw[key];
+        this.raw = { ...this.raw, ...structuredClone(value) };
+        this.emitted = encoded;
+        return;
+      }
+    }
     this.pending.clear();
     this.editable = false;
     this.raw = {};
     this.numbers = {};
     this.error = "";
     try {
-      parseConfig(value);
-      this.raw = structuredClone(value) as Record<string, unknown>;
+      this.startedEmpty = isNewCard(value);
+      if (isNewCard(value))
+        this.raw = { ...structuredClone(value), blinds: [] };
+      else {
+        parseConfig(value);
+        this.raw = structuredClone(value) as Record<string, unknown>;
+      }
       this.emitted = JSON.stringify(value);
       this.editable = true;
     } catch (error) {
       this.error = errorNotice(error);
     }
+  }
+  get blinds(): readonly BlindDraft[] {
+    return this.editable ? (this.raw.blinds as BlindDraft[]) : [];
+  }
+  editBlind(edit: BlindEdit, parent?: number) {
+    if (!this.editable) return;
+    // Copy only the edited path so YAML aliases elsewhere keep their values.
+    const rows = this.blinds.slice();
+    const list = parent === undefined ? rows : rows[parent]?.entities?.slice();
+    if (!list) return;
+    if (edit.kind === "add") {
+      if (edit.group && parent !== undefined) return;
+      list.push(
+        edit.group
+          ? { entities: [{ entity: "" }, { entity: "" }] }
+          : { entity: "" },
+      );
+    } else {
+      const current = list[edit.index];
+      if (!current) return;
+      switch (edit.kind) {
+        case "remove":
+          if (list.length <= (parent === undefined ? 1 : 2)) return;
+          list.splice(edit.index, 1);
+          break;
+        case "move": {
+          const to = edit.index + edit.offset;
+          if (!list[to]) return;
+          list.splice(edit.index, 1);
+          list.splice(to, 0, current);
+          break;
+        }
+        case "expandable":
+          if (!current.entities) return;
+          list[edit.index] = { ...current, expandable: edit.value };
+          break;
+        case "set": {
+          const next = { ...current };
+          if (edit.field === "entity" && next.entities) return;
+          if (!edit.value && edit.field !== "entity") delete next[edit.field];
+          else next[edit.field] = edit.value;
+          list[edit.index] = next;
+          break;
+        }
+      }
+    }
+    if (parent !== undefined)
+      rows[parent] = { ...rows[parent], entities: list };
+    this.raw.blinds = rows;
+    return this.validate();
+  }
+  get rooms() {
+    return this.blinds.map((row, index) => ({
+      name: String(row.name ?? row.entity ?? index + 1),
+      color: String(row.accent_color ?? ""),
+      layout: row.layout ?? this.value("layout"),
+    }));
+  }
+  get accent() {
+    return String(this.raw.accent_color ?? "");
+  }
+  setAccent(value: string, index?: number) {
+    if (!this.editable) return;
+    let target = this.raw;
+    if (index !== undefined) {
+      const rows = this.raw.blinds as Record<string, unknown>[];
+      if (!rows[index]) return;
+      // YAML aliases can share the list or a row with dashboard metadata.
+      target = { ...rows[index] };
+      const copy = rows.slice();
+      copy[index] = target;
+      this.raw.blinds = copy;
+    }
+    if (value === "") delete target.accent_color;
+    else target.accent_color = value;
+    return this.validate();
   }
   value(field: EditorField): string {
     const visual = this.raw.tilt_visual as Record<string, unknown> | undefined;
@@ -83,6 +198,9 @@ export class ConfigDraft {
         target[field] =
           value === "true" ? true : value === "false" ? false : value;
     }
+    return this.validate();
+  }
+  private validate() {
     try {
       const next = structuredClone(this.raw);
       const visual = {

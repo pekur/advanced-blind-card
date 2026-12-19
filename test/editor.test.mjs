@@ -27,6 +27,15 @@ const fixture = (value = config()) => {
   return draft;
 };
 
+test("status messages can be disabled or restored independently", () => {
+  const draft = fixture();
+  assert.deepEqual(draft.update("show_status_messages", "false"), {
+    ...config(),
+    show_status_messages: false,
+  });
+  assert.deepEqual(draft.update("show_status_messages", ""), config());
+});
+
 test("layout editor preserves overrides and metadata, echoes explicit choices and removes the global default", () => {
   const input = config();
   input.blinds[0].layout = "inline";
@@ -56,8 +65,12 @@ test("layout editor preserves overrides and metadata, echoes explicit choices an
 test("an invalid layout edit stays local and a corrected layout can be emitted", () => {
   const draft = fixture();
   assert.equal(draft.update("layout", "compact"), undefined);
-  assert.match(noticeText(draft.error, "en"), /detailed or inline/);
-  assert.equal(draft.update("layout", "inline").layout, "inline");
+  assert.match(
+    noticeText(draft.error, "en"),
+    /detailed, inline, windows or windows_slats/,
+  );
+  for (const layout of ["inline", "windows", "windows_slats"])
+    assert.equal(draft.update("layout", layout).layout, layout);
 });
 
 const aliasedConfig = () => {
@@ -336,4 +349,96 @@ test("editor rejects invalid step source/config without silently repairing it", 
     assert.equal(next[field], 1);
     assert.equal(draft.error, "");
   }
+});
+
+test("accent editor removes optional overrides, validates drafts and preserves YAML aliases", () => {
+  const input = config();
+  input.view_layout.alias = input.blinds;
+  const draft = fixture(input);
+  assert.equal(draft.setAccent("#13"), undefined);
+  const updated = draft.setAccent("auto");
+  assert.equal(updated.accent_color, "auto");
+  const local = draft.setAccent("#AA01EE", 0);
+  assert.equal(local.blinds[0].accent_color, "#AA01EE");
+  assert.deepEqual(local.view_layout.alias, input.blinds);
+  assert.deepEqual(draft.setAccent("", 0), updated);
+  assert.deepEqual(draft.setAccent(""), input);
+});
+
+test("visual list builder emits only complete groups and enforces minimum sizes", () => {
+  const draft = fixture({ type: "custom:advanced-blind-card" });
+  assert.equal(draft.startedEmpty, true);
+  assert.equal(draft.editBlind({ kind: "add", group: true }), undefined);
+  const choose = (index, value) =>
+    draft.editBlind({ kind: "set", index, field: "entity", value }, 0);
+  assert.equal(choose(0, "cover.a"), undefined);
+  assert.equal(choose(1, "cover.a"), undefined);
+  const valid = choose(1, "cover.b");
+  assert.deepEqual(valid.blinds, [
+    { entities: [{ entity: "cover.a" }, { entity: "cover.b" }] },
+  ]);
+  assert.equal(draft.editBlind({ kind: "remove", index: 0 }, 0), undefined);
+  assert.equal(draft.editBlind({ kind: "remove", index: 0 }), undefined);
+  assert.equal(draft.editBlind({ kind: "add" }, 0), undefined);
+  assert.equal(choose(2, "cover.c").blinds[0].entities.length, 3);
+  assert.deepEqual(draft.editBlind({ kind: "remove", index: 2 }, 0), valid);
+  assert.equal(
+    draft.editBlind({ kind: "expandable", index: 0, value: false }).blinds[0]
+      .expandable,
+    false,
+  );
+});
+
+test("editing row order and member fields preserves YAML aliases, options and dashboard metadata", () => {
+  const original = config();
+  original.view_layout.copy = original.blinds;
+  const draft = fixture(original);
+  const changed = draft.editBlind(
+    { kind: "set", field: "name", index: 1, value: "Right" },
+    0,
+  );
+  assert.deepEqual(changed.view_layout.copy, original.blinds);
+  assert.equal(changed.blinds[0].entities[1].show_values, false);
+  const reordered = draft.editBlind({ kind: "move", index: 1, offset: -1 }, 0);
+  assert.equal(reordered.blinds[0].entities[0].name, "Right");
+  assert.deepEqual(
+    reordered.blinds[0].entities[1],
+    original.blinds[0].entities[0],
+  );
+  assert.equal(draft.editBlind({ kind: "add" }), undefined);
+  draft.editBlind({
+    kind: "set",
+    field: "entity",
+    index: 1,
+    value: "cover.third",
+  });
+  const moved = draft.editBlind({ kind: "move", index: 1, offset: -1 });
+  assert.deepEqual(moved.blinds[1], reordered.blinds[0]);
+  assert.deepEqual(moved.visibility, original.visibility);
+  assert.deepEqual(moved.view_layout, original.view_layout);
+  assert.deepEqual(draft.editBlind({ kind: "remove", index: 0 }), reordered);
+});
+
+test("dashboard metadata updates preserve a new card's incomplete group", () => {
+  const { type, grid_options, visibility } = config();
+  const draft = fixture({ type, grid_options });
+  assert.equal(draft.startedEmpty, true);
+  draft.editBlind({ kind: "add", group: true });
+  const choose = (index, value) =>
+    draft.editBlind({ kind: "set", index, field: "entity", value }, 0);
+  assert.equal(choose(0, "cover.a"), undefined);
+  assert.equal(draft.update("layout", "windows"), undefined);
+  const incoming = { type, visibility, grid_options: { columns: 8 } };
+  draft.setConfig(incoming);
+  assert.equal(draft.editable, true);
+  assert.ok(draft.error);
+  draft.setConfig({ type, visibility });
+  assert.deepEqual(choose(1, "cover.b"), {
+    type,
+    visibility,
+    layout: "windows",
+    blinds: [{ entities: [{ entity: "cover.a" }, { entity: "cover.b" }] }],
+  });
+  assert.equal(fixture({ type, grid_options, blinds: [] }).editable, false);
+  assert.equal(fixture({ type, unsupported: true }).editable, false);
 });

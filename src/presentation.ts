@@ -1,6 +1,23 @@
 import { languageCode } from "./localize.ts";
-import { type TiltVisual, tiltRotation } from "./model.ts";
+import {
+  type Axis,
+  entityFor,
+  reportedValue,
+  type Snapshot,
+  type TiltVisual,
+  tiltRotation,
+} from "./model.ts";
 import type { ProgressCode, ProgressStatus } from "./progress.ts";
+
+// State attributes can outlive a disconnection. Never paint stale readings.
+export function displayReading(snapshot: Snapshot, axis: Axis) {
+  const entity = entityFor(snapshot);
+  return snapshot.hass?.connected &&
+    entity &&
+    ["open", "closed", "opening", "closing"].includes(entity.state)
+    ? reportedValue(snapshot, axis)
+    : null;
+}
 
 const labels: Record<ProgressCode, [string, string]> = {
   sending: ["Odesílání", "Sending"],

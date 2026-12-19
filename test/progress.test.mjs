@@ -753,3 +753,52 @@ test("individual endpoints remain distinct and missing values cannot hide their 
   assert.equal(first.status.code, "unknown");
   assert.equal(calls.length, 2);
 });
+
+test("individual STOP warnings survive a stalled channel and expire on a new attempt", async () => {
+  const pending = deferred();
+  let stalled = true;
+  const { group, cover, time } = fixture((_domain, service) => {
+    if (!stalled) return;
+    if (service === "stop_cover") return pending.promise;
+    throw new Error("rejected");
+  });
+  const stop = cover.stop();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.deepEqual(group.individualStopWarning(cover), {
+    failed: true,
+    unconfirmed: false,
+  });
+  time.advance(CONFIRMATION_MS);
+  assert.deepEqual(group.individualStopWarning(cover), {
+    failed: true,
+    unconfirmed: true,
+  });
+  pending.resolve();
+  await stop;
+  assert.equal(group.individualStopWarning(cover).failed, true);
+  stalled = false;
+  await cover.stop();
+  assert.equal(group.individualStopWarning(cover), undefined);
+});
+
+test("an unanswered individual STOP is visible at timeout, a group attempt is counted only once", async () => {
+  const pending = deferred();
+  const { group, cover, time } = fixture(() => pending.promise);
+  const request = cover.stop();
+  time.advance(CONFIRMATION_MS);
+  assert.deepEqual(group.individualStopWarning(cover), {
+    failed: false,
+    unconfirmed: true,
+  });
+  pending.resolve();
+  await request;
+  const response = deferred();
+  const pair = fixture(() => response.promise);
+  const both = pair.group.stop();
+  pair.time.advance(CONFIRMATION_MS);
+  assert.equal(pair.group.individualStopWarning(pair.cover), undefined);
+  assert.equal(pair.group.stopProgress()[0].status, "unconfirmed");
+  response.resolve();
+  await both;
+});
