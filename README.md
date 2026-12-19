@@ -6,8 +6,8 @@ Group readings show ranges and uncertainty. Loading or expanding the card never
 synchronizes motors.
 
 **Latest stable release: [0.1.1](https://github.com/pekur/advanced-blind-card/releases/tag/v0.1.1).**
-Available in the default HACS catalog. This README describes the
-`0.2.0-beta.1` candidate, including two new window layouts, accent colors and
+Available in Home Assistant Marketplace and the legacy HACS catalog. This README
+describes `0.2.0-beta.1`, including two new window layouts, accent colors and
 the visual editor for blinds and groups. For the stable release, see the
 [0.1.1 documentation](https://github.com/pekur/advanced-blind-card/tree/v0.1.1#readme).
 
@@ -37,41 +37,55 @@ group, with generic display names.
 
 ## Installation and updates
 
-### HACS installation (recommended)
+### Marketplace (Home Assistant 2026.11 and later)
+
+1. As a Home Assistant administrator, open **Settings → Marketplace** and
+   search for **Advanced Blind Card**.
+2. Open the card's listing. For stable releases, use **Install** or **Update**.
+   To try the beta, open the repository's menu, select **Include pre-releases**
+   (Czech UI: **Zahrnout předběžná vydání**) and confirm. Check that the version
+   offered is `v0.2.0-beta.1` before installing. To select a specific version,
+   use **Install another version** from the repository menu.
+3. Check the installed version in Marketplace and fully reload the dashboard.
+   Marketplace registers the JavaScript module for dashboards managed in the
+   UI. For resources managed in YAML, use the URL shown in the install dialog.
+   Keep one active resource for `custom:advanced-blind-card`.
+
+See the [Home Assistant Marketplace guide](https://www.home-assistant.io/integrations/marketplace/).
+Marketplace migrates existing HACS installations when Home Assistant is upgraded.
+
+### Legacy HACS (before Home Assistant 2026.11)
 
 1. Open **HACS** in Home Assistant and search for **Advanced Blind Card**.
    If needed, filter by type **Dashboard**.
 2. Open the card's repository and select **Download**, or use **Redownload**
    from the repository menu if the card is already installed. In the version
-   selector, choose `0.1.1` for the stable release. To try the beta once it is
-   published, choose `0.2.0-beta.1` under **Need a different version?**.
+   selector, choose `0.1.1` for the stable release or `0.2.0-beta.1` for the beta
+   under **Need a different version?**.
 3. Verify that the card has one **JavaScript module** dashboard resource,
    normally `/hacsfiles/advanced-blind-card/advanced-blind-card.js` with a cache query.
    If HACS has not registered it automatically, add that URL in your dashboard
    resources. Avoid a second resource for a manual copy of the same card.
-4. Fully reload the dashboard.
-   - **Stable 0.1.1.** Add a **Manual** card and follow the
-     [stable configuration example](https://github.com/pekur/advanced-blind-card/tree/v0.1.1#configuration).
-   - **Beta 0.2.0-beta.1.** Choose **Advanced Blind Card** in the card picker
-     and select your entities under **Blinds and groups**, or use the
-     [example YAML below](#configuration).
+4. Fully reload the dashboard and check the installed version in HACS.
 
 If the card is not visible, check the active filters and allow HACS to refresh
 its catalog.
 See the official [HACS browsing and download guide](https://www.hacs.xyz/docs/use/repositories/dashboard/).
 
-Already installed through HACS as a custom repository? Keep the existing
-installation and resource; catalog inclusion does not require reinstalling the card.
+If you installed the card through HACS as a custom repository, keep the
+existing installation and resource. Catalog inclusion requires no reinstall.
 
-### Updates
+### Adding the card and updating it
 
-Use HACS to download an available update, then fully reload the dashboard
-(for example Ctrl+F5 on desktop). Check the installed version in HACS; the
-resource's cache query is not a version label. Use **Redownload** and the
-version selector if you need a specific released version.
+- **Stable 0.1.1.** Add a **Manual** card and follow the
+  [stable configuration example](https://github.com/pekur/advanced-blind-card/tree/v0.1.1#configuration).
+- **Beta 0.2.0-beta.1.** Choose **Advanced Blind Card** in the card picker
+  and select your entities under **Blinds and groups**, or use the
+  [example YAML below](#configuration).
 
 Save your card YAML before changing versions and check the release notes for
-migration requirements. Keep only one active resource for this card.
+migration requirements. After updating in Marketplace or HACS, fully reload
+the dashboard and check the installed version in the repository listing.
 
 ### Manual installation
 
@@ -92,15 +106,15 @@ installed. On update, replace the JS file and change
 the existing resource's query suffix to the new version or build hash before
 reloading. Use a new cache suffix whenever you replace the JS file.
 
-### Migrating from a manual installation to HACS
+### Migrating from a manual installation
 
 1. Save your card YAML, `/local/` resource URL and manual JS file.
-2. Download the card through HACS as described above.
-3. Remove the old `/local/` resource registration and keep the HACS resource.
+2. Install the card through Marketplace or legacy HACS as described above.
+3. Remove the previous manual resource registration and keep the newly installed resource.
    Verify that only one resource loads the card before reloading the dashboard.
 4. Check loading, group expansion and the editor before issuing movement commands.
 
-If loading fails, disable the HACS resource, restore the saved manual resource
+If loading fails, remove the newly installed resource registration, restore the saved manual resource
 and reload. Keep only one active resource. When changing versions, use compatible
 YAML as described in the release notes.
 
