@@ -7,16 +7,16 @@ synchronizes motors.
 
 **Latest stable release: [0.1.1](https://github.com/pekur/advanced-blind-card/releases/tag/v0.1.1).**
 Available in Home Assistant Marketplace and the legacy HACS catalog. This README
-describes `0.2.0-beta.1`, including two new window layouts, accent colors and
+describes the `0.2.0-beta.2` candidate, including two new window layouts, accent colors and
 the visual editor for blinds and groups. For the stable release, see the
 [0.1.1 documentation](https://github.com/pekur/advanced-blind-card/tree/v0.1.1#readme).
 
-| Windows | Windows with slats |
-| --- | --- |
+| Windows                                                                                                                  | Windows with slats                                                                                                            |
+| ------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
 | <img src="images/window-layouts.png" alt="Windows layout with an expanded group and a mixed position range" width="320"> | <img src="images/window-slats.png" alt="Windows with slats layout showing the same group and reported positions" width="320"> |
 
-| Detailed | Inline |
-| --- | --- |
+| Detailed                                                                                                                       | Inline                                                                                                       |
+| ------------------------------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------ |
 | <img src="images/detailed-live.png" alt="Detailed layout with separate position and tilt controls for each blind" width="320"> | <img src="images/inline-live.png" alt="Inline layout with sliders and controls on the same row" width="320"> |
 
 All four screenshots show the same live Home Assistant entities and expanded
@@ -44,7 +44,7 @@ group, with generic display names.
 2. Open the card's listing. For stable releases, use **Install** or **Update**.
    To try the beta, open the repository's menu, select **Include pre-releases**
    (Czech UI: **Zahrnout předběžná vydání**) and confirm. Check that the version
-   offered is `v0.2.0-beta.1` before installing. To select a specific version,
+   offered is `v0.2.0-beta.2` once it is published. To select a specific version,
    use **Install another version** from the repository menu.
 3. Check the installed version in Marketplace and fully reload the dashboard.
    Marketplace registers the JavaScript module for dashboards managed in the
@@ -60,8 +60,8 @@ Marketplace migrates existing HACS installations when Home Assistant is upgraded
    If needed, filter by type **Dashboard**.
 2. Open the card's repository and select **Download**, or use **Redownload**
    from the repository menu if the card is already installed. In the version
-   selector, choose `0.1.1` for the stable release or `0.2.0-beta.1` for the beta
-   under **Need a different version?**.
+   selector, choose `0.1.1` for the stable release or `0.2.0-beta.2` for the beta
+   once it is published, under **Need a different version?**.
 3. Verify that the card has one **JavaScript module** dashboard resource,
    normally `/hacsfiles/advanced-blind-card/advanced-blind-card.js` with a cache query.
    If HACS has not registered it automatically, add that URL in your dashboard
@@ -79,7 +79,7 @@ existing installation and resource. Catalog inclusion requires no reinstall.
 
 - **Stable 0.1.1.** Add a **Manual** card and follow the
   [stable configuration example](https://github.com/pekur/advanced-blind-card/tree/v0.1.1#configuration).
-- **Beta 0.2.0-beta.1.** Choose **Advanced Blind Card** in the card picker
+- **Beta 0.2.0.** Choose **Advanced Blind Card** in the card picker
   and select your entities under **Blinds and groups**, or use the
   [example YAML below](#configuration).
 
@@ -98,7 +98,7 @@ Home Assistant configuration directory. This is a dashboard resource, not a
 Register one **JavaScript module** dashboard resource. For the beta build:
 
 ```text
-/local/advanced-blind-card.js?v=0.2.0-beta.1
+/local/advanced-blind-card.js?v=0.2.0-beta.2
 ```
 
 Fully reload the dashboard and follow the steps above for the version you

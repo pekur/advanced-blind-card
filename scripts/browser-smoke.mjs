@@ -448,6 +448,35 @@ try {
       ),
     );
     assert.deepEqual(panes, ["80%", "40%"]);
+    const slatThickness = await run(async () => {
+      const state = hass.states["cover.one"];
+      const panes = card.shadowRoot.querySelectorAll(".window-icon .blind");
+      const values = [];
+      for (const tilt of [0, 100]) {
+        card.hass = {
+          ...hass,
+          states: {
+            ...hass.states,
+            "cover.one": {
+              ...state,
+              attributes: { ...state.attributes, current_tilt_position: tilt },
+            },
+          },
+        };
+        await card.updateComplete;
+        const slats = panes[0].querySelectorAll(".icon-slat");
+        const slat = getComputedStyle(slats[0]);
+        values.push([slats.length, slat.height, slat.marginBottom]);
+      }
+      card.hass = hass;
+      await card.updateComplete;
+      return values;
+    });
+    assert.deepEqual(slatThickness, [
+      [7, "4px", "1px"],
+      [7, "1px", "4px"],
+    ]);
+    assert.deepEqual(await calls(), []);
     assert.equal(
       await run(
         () => card.shadowRoot.querySelectorAll(".slat-strip span").length,

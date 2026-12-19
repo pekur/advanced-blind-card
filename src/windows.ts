@@ -15,7 +15,17 @@ export function windowIcon(members: readonly CoverController[]) {
       const position = displayReading(member.snapshot, "position");
       const tilt = displayReading(member.snapshot, "tilt");
       const angle = tiltRotation(tilt, member.config?.tiltVisual);
-      return html`<span class="pane" data-unknown=${String(position === null)}>${position === null ? "?" : html`<span class="blind" data-flat=${String(angle === null)} style=${`height:${100 - position}%;--thickness:${angle === null ? 0 : 0.9 + (Math.abs(angle - 90) * 3.6) / 90}px`}></span>`}</span>`;
+      // Paint separate slats at whole-pixel heights, leaving a gap even
+      // at maximum tilt within the 5 px pitch.
+      const thickness =
+        angle === null ? 0 : 1 + Math.round((Math.abs(angle - 90) * 3) / 90);
+      return html`<span class="pane" data-unknown=${String(position === null)}>${
+        position === null
+          ? "?"
+          : html`<span class="blind" data-flat=${String(angle === null)} style=${`height:${100 - position}%;--thickness:${thickness}px`}>
+        ${angle === null ? nothing : Array.from({ length: 7 }, () => html`<span class="icon-slat"></span>`)}
+      </span>`
+      }</span>`;
     },
   )}</span>`;
 }
@@ -98,9 +108,12 @@ export const windowStyles = css`
   .child > .window-grid .window-icon {width:22px;min-height:30px}
   .pane {position:relative;min-height:10px;font-size:10px;text-align:center;overflow:hidden}
   .blind {
-    position:absolute;inset:0 0 auto;min-height:2px;
-    background:repeating-linear-gradient(to bottom,var(--mint) 0 var(--thickness),transparent var(--thickness) 5px);
+    position:absolute;inset:0 0 auto;min-height:2px;overflow:hidden;
     border-bottom:2px solid var(--mint);
+  }
+  .icon-slat {
+    display:block;height:var(--thickness);margin-bottom:calc(5px - var(--thickness));
+    background:var(--mint);
   }
   .blind[data-flat=true] {background:color-mix(in srgb,var(--mint) 50%,transparent)}
   .window-grid .inline-actions {
