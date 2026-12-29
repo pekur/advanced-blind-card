@@ -176,6 +176,52 @@ test("compact read-only readings stay known and formatting never changes command
   for (const member of members) member.setAttached(false);
 });
 
+test("hidden members are excluded from tilt aggregation and dispatch while retaining STOP", async () => {
+  const { group, hass, calls, members, refresh } = fixture();
+  const attributes = hass.states["cover.b"].attributes;
+  attributes.supported_features = 8;
+  delete attributes.current_tilt_position;
+  refresh();
+  assert.deepEqual(group.aggregate("tilt"), { value: 20, text: "20%" });
+
+  members[1].configureCover({ ...members[1].config, showTilt: false });
+  attributes.supported_features = 255;
+  attributes.current_tilt_position = 80;
+  refresh();
+  assert.deepEqual(group.aggregate("tilt"), { value: 20, text: "20%" });
+  assert.equal(group.reported("position"), null);
+  assert.equal(members[1].reasonKey("tilt"), "tiltHidden");
+  assert.equal(group.begin("tilt", "pointer"), true);
+  group.input("tilt", 55);
+  assert.deepEqual(calls, []);
+  await group.finish("tilt", "pointer");
+  assert.deepEqual(
+    calls.map((args) => [args[1], args[3].entity_id]),
+    [["set_cover_tilt_position", "cover.a"]],
+  );
+  assert.deepEqual(
+    group.progressFor("tilt").members.map((entry) => entry.entity),
+    ["cover.a"],
+  );
+  const hiddenGroup = new GroupController(members, undefined, false);
+  assert.equal(hiddenGroup.begin("tilt", "pointer"), false);
+  assert.deepEqual(await hiddenGroup.perform("tilt", 60), []);
+  assert.equal(members[0].reasonKey("tilt"), null);
+  assert.equal(calls.length, 1);
+  await hiddenGroup.stop();
+  assert.deepEqual(
+    calls.slice(1).map((args) => [args[1], args[3].entity_id]),
+    [
+      ["stop_cover", "cover.a"],
+      ["stop_cover_tilt", "cover.a"],
+      ["stop_cover", "cover.b"],
+      ["stop_cover_tilt", "cover.b"],
+    ],
+  );
+  hiddenGroup.dispose();
+  for (const member of members) member.setAttached(false);
+});
+
 test("fully unavailable compact headers never invent a percentage or repeat an unknown marker", () => {
   const { group, hass, calls, refresh } = fixture();
   for (const entity of Object.values(hass.states)) entity.state = "unavailable";

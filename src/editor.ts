@@ -266,6 +266,7 @@ export class AdvancedBlindCardEditor extends LitElement {
         ${this.select("show_buttons", "buttons")}${this.select("show_name", "names")}
         ${this.select("show_state", "states")}${this.select("show_values", "values")}
         ${this.select("show_status_messages", "statusMessages")}
+        ${this.select("show_tilt", "showTilt")}
       </div>
       <p id="layout-help">${this.t("layoutHelp")}</p>
       ${this.accentEditor()}

@@ -36,6 +36,17 @@ test("status messages can be disabled or restored independently", () => {
   assert.deepEqual(draft.update("show_status_messages", ""), config());
 });
 
+test("the editor can disable tilt globally while preserving blind overrides", () => {
+  const input = config();
+  input.blinds[0].entities[0].show_tilt = true;
+  const draft = fixture(input);
+  assert.deepEqual(draft.update("show_tilt", "false"), {
+    ...input,
+    show_tilt: false,
+  });
+  assert.deepEqual(draft.update("show_tilt", ""), input);
+});
+
 test("layout editor preserves overrides and metadata, echoes explicit choices and removes the global default", () => {
   const input = config();
   input.blinds[0].layout = "inline";

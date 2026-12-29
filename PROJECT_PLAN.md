@@ -105,6 +105,7 @@ Bezpečnost interakcí: žádný náhodný pohyb po tapnutí do neovládací obl
 - Zřetelná indikace pohybu a průběhu od požadovaného cíle po potvrzený výsledek podle pravidel UI / UX výše, pro jednotlivé osy i členy skupiny.
 - Konfigurace jednosměrného/obousměrného náklonu, minimální/maximální vizuální úhel, inverze na úrovni motoru.
 - Nastavitelná viditelnost tlačítek, názvů a údajů; responzivní layout.
+- Schválené rozšíření pro [#1](https://github.com/pekur/advanced-blind-card/issues/1): skrýt náklon, pokud příznaky HA vylučují jeho nastavení a chybí platná hodnota. Volba `show_tilt` se dědí z karty na řádek a člena. Rozsah a povely pro náklon skupiny zahrnují členy se zobrazeným náklonem. STOP zachovává všechny podporované kanály.
 - Nastavitelné `position_step` a `tilt_step` v YAML s děděním globál → řádek → člen a globálními volbami v editoru (doplněno a schváleno 2026-10-25). Výchozí krok obou os 10 procentních bodů, povoleny celočíselné dělitele 100 včetně 1. Krok omezuje pouze volbu nového cíle; hlášené hodnoty a skupinové rozsahy se nezaokrouhlují. Společný posuvník určuje stejný cíl pro všechny podporující členy bez dalšího zaokrouhlení podle člena. Zachovat odeslání po dokončení interakce a nulové pasivní povely.
 - Grafický editor konfigurace jen v rozsahu, který lze dlouhodobě udržovat.
 - Přístupnost, klávesnice, české/anglické názvy/překlady podle rozumného rozsahu.

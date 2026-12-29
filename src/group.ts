@@ -12,7 +12,13 @@ import {
   stateText,
   text,
 } from "./localize.ts";
-import { type Action, type Axis, entityFor, supports } from "./model.ts";
+import {
+  type Action,
+  type Axis,
+  entityFor,
+  showsTilt,
+  supports,
+} from "./model.ts";
 import type { Goal, ProgressStatus, StopAttempt } from "./progress.ts";
 
 interface MemberProgress {
@@ -32,6 +38,7 @@ export interface Aggregate {
 
 export class GroupController extends SliderController {
   readonly members: readonly CoverController[];
+  private readonly showTilt: boolean;
   private epoch = 0;
   private operation = 0;
   private gestureEligibility: string | undefined;
@@ -115,14 +122,22 @@ export class GroupController extends SliderController {
   constructor(
     members: readonly CoverController[],
     notify: () => void = () => {},
+    showTilt = true,
   ) {
     super(notify);
     this.members = members;
+    this.showTilt = showTilt;
     for (const member of members)
       member.onIntent = () => {
         this.cancel();
         this.notify();
       };
+  }
+  membersFor(action: Action): readonly CoverController[] {
+    if (action !== "tilt") return this.members;
+    return this.showTilt
+      ? this.members.filter((member) => showsTilt(member.snapshot))
+      : [];
   }
   get revision() {
     return this.epoch;
@@ -143,11 +158,12 @@ export class GroupController extends SliderController {
       .join(" ");
   }
   aggregate(axis: Axis, language?: string, compact = false): Aggregate {
+    const members = this.membersFor(axis);
     const values: number[] = [];
     let unavailable = 0,
       unknown = 0,
       unsupported = 0;
-    for (const member of this.members) {
+    for (const member of members) {
       const entity = entityFor(member.snapshot);
       if (!member.hass?.connected || !entity || entity.state === "unavailable")
         unavailable++;
@@ -165,7 +181,7 @@ export class GroupController extends SliderController {
     const min = values.length ? Math.min(...values) : null;
     const max = values.length ? Math.max(...values) : null;
     const value =
-      min !== null && min === max && values.length === this.members.length
+      min !== null && min === max && values.length === members.length
         ? min
         : null;
     const range =
@@ -204,7 +220,7 @@ export class GroupController extends SliderController {
     return [...counts].map(([state, count]) => `${count} ${state}`).join(" · ");
   }
   eligibility(action: Action): string {
-    return this.members
+    return this.membersFor(action)
       .map(
         (member) =>
           `${member.config?.entity}: ${member.reasonKey(action) ?? "ready"}`,
@@ -212,24 +228,23 @@ export class GroupController extends SliderController {
       .join("; ");
   }
   coverage(action: Action, language?: string): string {
-    const eligible = this.members.filter(
-      (member) => !member.reason(action),
-    ).length;
-    const skipped = this.members
+    const members = this.membersFor(action);
+    const eligible = members.filter((member) => !member.reason(action)).length;
+    const skipped = members
       .filter((member) => member.reason(action))
       .map(
         (member) =>
           `${member.config?.name ?? member.config?.entity}: ${member.reason(action, language)}`,
       );
     return [
-      text("coverage", language, { eligible, total: this.members.length }),
+      text("coverage", language, { eligible, total: members.length }),
       ...skipped,
     ].join(". ");
   }
   reasonKey(action: Action): MessageKey | null {
     const stopping = action === "stop" || action === "stopTilt";
     if (!stopping && this.pending) return "groupWaiting";
-    return this.members.some((member) => !member.reason(action))
+    return this.membersFor(action).some((member) => !member.reason(action))
       ? null
       : "noMembers";
   }
@@ -269,16 +284,18 @@ export class GroupController extends SliderController {
     this.onIntent?.();
     if (this.draft) this.cancel();
     const axis = action === "tilt" ? "tilt" : "position";
+    const members = this.membersFor(action);
+    if (!members.length && action === "tilt") return [];
     const attempt: GroupProgress = {
       target: action === "open" ? 100 : action === "close" ? 0 : value,
-      members: this.members.map((member) => ({ member })),
+      members: members.map((member) => ({ member })),
     };
     const key = this.reasonKey(action);
     const reason = key ? notice(key) : null;
     if (reason) {
       for (const entry of attempt.members) entry.skipped = reason;
       if (!this.goals.has(axis)) this.goals.set(axis, attempt);
-      this.results = this.members.map((member) => ({
+      this.results = members.map((member) => ({
         entity: member.config?.entity ?? "",
         action,
         status: "skipped",
@@ -291,7 +308,7 @@ export class GroupController extends SliderController {
     this.stops = [];
     const operation = ++this.operation;
     const epoch = this.epoch;
-    const snapshot = this.members.map((member) => ({
+    const snapshot = members.map((member) => ({
       member,
       reason: member.reasonKey(action),
       version: member.commandVersion,

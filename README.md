@@ -183,6 +183,8 @@ Rendering, initialization, and state updates never command a motor.
 
 Set `show_status_messages: false` to hide routine STOP notices, duplicate
 inline range lines and routine individual progress summaries in a group.
+The compact heading shows group commands still being sent when the slider can
+no longer display their status.
 Open row details to see the messages in compact layouts. Mixed ranges remain
 on the sliders. Failures, skipped members, unavailable readings and unconfirmed
 STOP responses stay visible. A service response cannot prove physical rest.
@@ -227,12 +229,23 @@ only explicitly supplied fields. Names, entity IDs, and `expandable` do not inhe
 | `tilt_visual.max_angle` | `0` for single, `90` for bidirectional | Maximum angle; must exceed the minimum                                       |
 | `tilt_visual.invert`    | `false`                                | Reverse visual mapping only                                                  |
 | `show_buttons`          | `true`                                 | Show Open / Close; STOP remains                                              |
+| `show_tilt`             | `true`                                 | Show tilt based on entity data. Use `false` to hide it                       |
 | `show_name`             | `true`                                 | Show the heading name                                                        |
 | `show_state`            | `true`                                 | Show the ordinary idle state                                                 |
 | `accent_color`          | Layout default                         | Accent for all layouts as quoted `"#RRGGBB"` or `auto`                       |
 | `show_status_messages`  | `true`                                 | Show routine STOP messages and duplicate inline ranges                       |
 | `show_values`           | `true`                                 | Show ordinary idle percentage labels                                         |
 | `layout`                | `detailed`                             | `detailed`, `inline`, `windows` or `windows_slats`; inherits to rows/members |
+
+Tilt is hidden automatically when Home Assistant explicitly reports no tilt
+positioning support and provides no valid tilt reading. A valid reading without
+control support can still be displayed. Set `show_tilt: false` on a card, group,
+or individual blind to hide tilt even when Home Assistant reports it.
+
+The group tilt range and commands include only members whose tilt is shown.
+A group with `show_tilt: false` has no shared tilt control. A member can
+override it with `show_tilt: true` to show its own tilt control when expanded.
+STOP continues to use every independently supported stop channel.
 
 Angles use **0° = horizontal** and ±90° = vertical. The default single range
 −90°→0° maps 0% to vertical and 100% to horizontal in the illustration.
@@ -427,9 +440,10 @@ choose whether users can expand each group. Existing IDs stay selectable if
 their entities are temporarily missing from Home Assistant.
 
 The visual editor supports card and row colors plus global `layout`, `show_buttons`,
-`show_name`, `show_state`, `show_values`, `show_status_messages`, `position_step`, `tilt_step`, and
-`tilt_visual` options. Additional overrides such as member colors and individual
-steps can be configured in YAML. The editor preserves these options along with
+`show_name`, `show_state`, `show_values`, `show_status_messages`, `show_tilt`,
+`position_step`, `tilt_step`, and `tilt_visual` options. Additional overrides such
+as per-blind tilt visibility, member colors and individual steps can be
+configured in YAML. The editor preserves these options along with
 dashboard layout and visibility metadata.
 
 Select **Default** to remove a global override; empty angle fields remove explicit

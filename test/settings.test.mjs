@@ -5,6 +5,7 @@ import { GroupController } from "../src/group.ts";
 import {
   parseConfig,
   sharedTiltVisual,
+  showsTilt,
   sliderSteps,
   snapTarget,
   tiltRotation,
@@ -38,6 +39,7 @@ test("legacy YAML gets immutable display defaults and preserves the original def
     assert.equal(scope.positionStep, 10);
     assert.equal(scope.layout, "detailed");
     assert.equal(scope.showStatusMessages, true);
+    assert.equal(scope.showTilt, true);
     assert.equal(scope.tiltStep, 10);
     assert.deepEqual(scope.tiltVisual, {
       mode: "single",
@@ -83,6 +85,48 @@ test("routine messages inherit without changing values or state", () => {
   assert.equal(group.members[1].showStatusMessages, false);
   assert.equal(group.showState, true);
   assert.equal(group.showValues, true);
+});
+
+test("tilt visibility inherits independently and validates boolean overrides", () => {
+  const parsed = parseConfig(
+    grouped({ show_tilt: false }, {}, { show_tilt: true }),
+  );
+  const group = parsed.rows[0];
+  assert.equal(parsed.showTilt, false);
+  assert.equal(group.showTilt, false);
+  assert.deepEqual(
+    group.members.map((member) => member.showTilt),
+    [true, false],
+  );
+  assert.equal(
+    parseConfig(grouped({ show_tilt: false }, { show_tilt: true })).rows[0]
+      .members[1].showTilt,
+    true,
+  );
+  assert.throws(
+    () => parseConfig(grouped({}, {}, { show_tilt: "false" })),
+    /blinds\[0\]\.entities\[0\]\.show_tilt/,
+  );
+});
+
+test("tilt is hidden only by configuration or explicit lack of support and reading", () => {
+  const config = parseConfig(yaml()).rows[0];
+  const entity = { attributes: { supported_features: 8 } };
+  const snapshot = { config, hass: { states: { "cover.a": entity } } };
+  assert.equal(showsTilt({ config }), true);
+  assert.equal(showsTilt(snapshot), false);
+  entity.attributes.current_tilt_position = 0;
+  assert.equal(showsTilt(snapshot), true);
+  entity.attributes.current_tilt_position = 101;
+  assert.equal(showsTilt(snapshot), false);
+  entity.attributes.supported_features = 128;
+  assert.equal(showsTilt(snapshot), true);
+  entity.attributes.supported_features = "8";
+  assert.equal(showsTilt(snapshot), true);
+  assert.equal(
+    showsTilt({ ...snapshot, config: { ...config, showTilt: false } }),
+    false,
+  );
 });
 
 test("window layouts inherit independently and allow legacy overrides", () => {

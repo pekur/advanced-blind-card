@@ -43,6 +43,7 @@ export interface RowSettings {
   readonly showState: boolean;
   readonly showValues: boolean;
   readonly showStatusMessages: boolean;
+  readonly showTilt: boolean;
   readonly positionStep: number;
   readonly tiltStep: number;
   readonly tiltVisual: TiltVisual;
@@ -98,6 +99,7 @@ const booleanOptions = {
   show_state: "showState",
   show_values: "showValues",
   show_status_messages: "showStatusMessages",
+  show_tilt: "showTilt",
 } as const;
 const stepOptions = {
   position_step: "positionStep",
@@ -205,6 +207,7 @@ function settingsFor(
       showState: explicit.showState ?? true,
       showValues: explicit.showValues ?? true,
       showStatusMessages: explicit.showStatusMessages ?? true,
+      showTilt: explicit.showTilt ?? true,
       positionStep: explicit.positionStep ?? 10,
       tiltStep: explicit.tiltStep ?? 10,
       tiltVisual: Object.freeze({
@@ -320,13 +323,27 @@ export function parseConfig(value: unknown): CardConfig {
   return Object.freeze({ rows: Object.freeze(rows), ...root.resolved });
 }
 
-export function supports(snapshot: Snapshot, action: Action): boolean {
+function supportedFeatures(snapshot: Snapshot): number | undefined {
   const features = entityFor(snapshot)?.attributes.supported_features;
-  return (
-    typeof features === "number" &&
+  return typeof features === "number" &&
     Number.isSafeInteger(features) &&
-    features >= 0 &&
-    (features & actions[action].feature) !== 0
+    features >= 0
+    ? features
+    : undefined;
+}
+
+export function supports(snapshot: Snapshot, action: Action): boolean {
+  const features = supportedFeatures(snapshot);
+  return features !== undefined && (features & actions[action].feature) !== 0;
+}
+
+export function showsTilt(snapshot: Snapshot): boolean {
+  if (snapshot.config?.showTilt === false) return false;
+  const features = supportedFeatures(snapshot);
+  return (
+    features === undefined ||
+    (features & actions.tilt.feature) !== 0 ||
+    reportedValue(snapshot, "tilt") !== null
   );
 }
 
@@ -365,6 +382,7 @@ export function actionReasonKey(
 ): MessageKey | null {
   const { hass, config, attached } = snapshot;
   if (!config) return "notConfigured";
+  if (action === "tilt" && config.showTilt === false) return "tiltHidden";
   if (!attached) return "notAttached";
   if (!hass?.connected) return "haDisconnected";
   const entity = entityFor(snapshot);
@@ -377,15 +395,7 @@ export function actionReasonKey(
   ) {
     return "stateUnknown";
   }
-  const features = entity.attributes.supported_features;
-  if (
-    typeof features !== "number" ||
-    !Number.isSafeInteger(features) ||
-    features < 0 ||
-    (features & actions[action].feature) === 0
-  ) {
-    return "unsupported";
-  }
+  if (!supports(snapshot, action)) return "unsupported";
   if (
     !Object.hasOwn(hass.services.cover ?? {}, actions[action].service) ||
     hass.services.cover?.[actions[action].service] == null

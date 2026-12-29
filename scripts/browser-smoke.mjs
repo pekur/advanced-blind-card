@@ -1181,6 +1181,243 @@ try {
   console.log(
     "PASS overlapping individual and group STOP exposes actual failures",
   );
+  const tiltVisibility = await run(async () => {
+    const states = structuredClone(hass.states);
+    const left = states["cover.one"];
+    const right = states["cover.two"];
+    left.state = right.state = "open";
+    left.attributes.supported_features =
+      right.attributes.supported_features = 255;
+    left.attributes.current_tilt_position = 30;
+    right.attributes.current_tilt_position = 80;
+    states["cover.shade"] = {
+      entity_id: "cover.shade",
+      state: "open",
+      attributes: { current_position: 20, supported_features: 15 },
+    };
+    const before = window.calls.length;
+    card.hass = { ...hass, states };
+    const results = [];
+    for (const layout of ["detailed", "inline", "windows", "windows_slats"]) {
+      card.setConfig({
+        type: "custom:advanced-blind-card",
+        layout,
+        blinds: [
+          {
+            entities: [
+              { entity: "cover.one" },
+              {
+                entity: "cover.two",
+                show_tilt: false,
+                tilt_visual: { invert: true },
+              },
+            ],
+          },
+          { entity: "cover.shade" },
+        ],
+      });
+      await card.updateComplete;
+      const root = card.shadowRoot;
+      root.querySelector(".expand").click();
+      await card.updateComplete;
+      const groupTilt = root.querySelector("#row-0-tilt");
+      const hiddenRows = ["row-0-1", "row-1"].map((id) => {
+        const row = root.querySelector(`[data-row="${id}"]`);
+        return {
+          onlyPosition:
+            row.querySelectorAll('input[type="range"]').length === 1,
+          noTiltDetails: !row.querySelector('[data-progress-axis="tilt"]'),
+          noSlats: !row.querySelector(".icon-slat"),
+          stopEnabled: !row.querySelector(".stop").disabled,
+        };
+      });
+      results.push({
+        layout,
+        tiltReading: groupTilt.getAttribute("aria-valuetext"),
+        childTilt: !root.querySelector("#row-0-0-tilt").disabled,
+        hiddenRows,
+      });
+    }
+    return { results, calls: window.calls.length - before };
+  });
+  assert.equal(tiltVisibility.calls, 0);
+  for (const {
+    layout,
+    tiltReading,
+    childTilt,
+    hiddenRows,
+  } of tiltVisibility.results) {
+    assert.match(tiltReading, /30%/, layout);
+    assert.doesNotMatch(tiltReading, /80%|unknown/i, layout);
+    assert.equal(childTilt, true, layout);
+    for (const row of hiddenRows)
+      assert.deepEqual(
+        row,
+        {
+          onlyPosition: true,
+          noTiltDetails: true,
+          noSlats: true,
+          stopEnabled: true,
+        },
+        layout,
+      );
+  }
+  console.log("PASS automatic and configured tilt hiding in every layout");
+  const collapsedTilt = await run(async () => {
+    const root = card.shadowRoot;
+    const states = structuredClone(hass.states);
+    states["cover.one"].state = "open";
+    states["cover.one"].attributes.current_tilt_position = 30;
+    card.hass = { ...hass, states };
+    card.setConfig({
+      type: "custom:advanced-blind-card",
+      layout: "inline",
+      blinds: [
+        {
+          show_tilt: false,
+          entities: [
+            { entity: "cover.one", show_tilt: true },
+            { entity: "cover.two" },
+          ],
+        },
+      ],
+    });
+    await card.updateComplete;
+    root.querySelector(".expand").click();
+    await card.updateComplete;
+    const input = root.querySelector("#row-0-0-tilt");
+    const before = window.calls.length;
+    input.value = "70";
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    root.querySelector(".expand").click();
+    await card.updateComplete;
+    const waiting = root.querySelector(".compact-status").textContent;
+    const currentTime = performance.now();
+    performance.now = () => currentTime + 120_001;
+    try {
+      card.hass = { ...hass, states };
+      await card.updateComplete;
+      const summary = root.querySelector(".compact-status").textContent;
+      root.querySelector(".heading-details").click();
+      await card.updateComplete;
+      return {
+        noTiltSlider: !root.querySelector('input[id$="-tilt"]'),
+        collapsed: !root.querySelector(".child"),
+        waiting,
+        summary,
+        detail: root.querySelector(
+          '[data-individual-entity="cover.one"] [data-code="unconfirmed"]',
+        )?.textContent,
+        sent: window.calls.slice(before),
+      };
+    } finally {
+      delete performance.now;
+    }
+  });
+  assert.equal(collapsedTilt.noTiltSlider, true);
+  assert.equal(collapsedTilt.collapsed, true);
+  assert.match(collapsedTilt.waiting, /70%/);
+  assert.match(collapsedTilt.summary, /Result unconfirmed.*70%/);
+  assert.match(collapsedTilt.detail, /Result unconfirmed/);
+  assert.deepEqual(collapsedTilt.sent, [
+    {
+      domain: "cover",
+      service: "set_cover_tilt_position",
+      data: { tilt_position: 70 },
+      target: { entity_id: "cover.one" },
+    },
+  ]);
+  console.log(
+    "PASS collapsed group retains member tilt progress with shared tilt hidden",
+  );
+  const pendingTiltScenario = async (showStatusMessages) => {
+    const root = card.shadowRoot;
+    const states = structuredClone(hass.states);
+    for (const id of ["cover.one", "cover.two"]) {
+      states[id].state = "open";
+      states[id].attributes.supported_features = 255;
+      states[id].attributes.current_tilt_position = 30;
+    }
+    let finish;
+    const pending = new Promise((resolve) => {
+      finish = resolve;
+    });
+    const sent = [];
+    const testHass = {
+      ...hass,
+      states,
+      callService: async (_domain, service, data, target) => {
+        sent.push([service, data.tilt_position, target.entity_id]);
+        if (target.entity_id === "cover.two") await pending;
+      },
+    };
+    card.hass = testHass;
+    card.setConfig({
+      type: "custom:advanced-blind-card",
+      layout: "inline",
+      show_status_messages: showStatusMessages,
+      blinds: [
+        { entities: [{ entity: "cover.one" }, { entity: "cover.two" }] },
+      ],
+    });
+    await card.updateComplete;
+    const input = root.querySelector("#row-0-tilt");
+    try {
+      input.value = "70";
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      const sendingOnSlider = !!input
+        .closest(".slider")
+        .querySelector('.axis-phase[data-code="sending"]');
+      const initialSummary = root.querySelector(".compact-status").textContent;
+      states["cover.one"].attributes.current_tilt_position = 70;
+      states["cover.two"].attributes.supported_features = 15;
+      delete states["cover.two"].attributes.current_tilt_position;
+      card.hass = { ...testHass };
+      await card.updateComplete;
+      return {
+        sendingOnSlider,
+        initialSummary,
+        summary: root.querySelector(".compact-status").textContent,
+        slider: root
+          .querySelector("#row-0-tilt")
+          .getAttribute("aria-valuetext"),
+        reached: !!root.querySelector(
+          '[data-progress-entity="cover.one"][data-code="reached"]',
+        ),
+        sending: !!root.querySelector(
+          '[data-progress-entity="cover.two"][data-code="sending"]',
+        ),
+        sent,
+      };
+    } finally {
+      finish();
+    }
+  };
+  for (const showStatusMessages of [true, false]) {
+    const pendingTilt = await evaluate(
+      `(${pendingTiltScenario.toString()})(${showStatusMessages})`,
+    );
+    const setting = `show_status_messages: ${showStatusMessages}`;
+    assert.equal(pendingTilt.sendingOnSlider, true, setting);
+    assert.doesNotMatch(pendingTilt.initialSummary, /Sending/, setting);
+    assert.match(pendingTilt.summary, /Tilt: 1\/2 ◷ Sending/, setting);
+    assert.match(pendingTilt.slider, /70%/, setting);
+    assert.equal(pendingTilt.reached, true, setting);
+    assert.equal(pendingTilt.sending, true, setting);
+    assert.deepEqual(
+      pendingTilt.sent,
+      [
+        ["set_cover_tilt_position", 70, "cover.one"],
+        ["set_cover_tilt_position", 70, "cover.two"],
+      ],
+      setting,
+    );
+  }
+  console.log(
+    "PASS compact group retains sending status after a member loses tilt support",
+  );
 } finally {
   // The launcher may already have handed off to a different Edge process.
   if (socket?.readyState === WebSocket.OPEN && closeBrowser)

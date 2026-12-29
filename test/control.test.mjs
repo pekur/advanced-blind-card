@@ -23,6 +23,7 @@ const defaultSettings = {
   showState: true,
   showValues: true,
   showStatusMessages: true,
+  showTilt: true,
   positionStep: 10,
   tiltStep: 10,
   tiltVisual: { mode: "single", minAngle: -90, maxAngle: 0, invert: false },

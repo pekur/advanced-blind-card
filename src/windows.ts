@@ -1,6 +1,11 @@
 import { css, html, nothing, svg } from "lit";
 import type { CoverController } from "./controller.ts";
-import { type RowSettings, type TiltVisual, tiltRotation } from "./model.ts";
+import {
+  type RowSettings,
+  showsTilt,
+  type TiltVisual,
+  tiltRotation,
+} from "./model.ts";
 
 import { displayReading } from "./presentation.ts";
 
@@ -9,11 +14,17 @@ export function windowLayout(settings: RowSettings) {
 }
 
 // Each pane uses its own HA readings and mapping, never a group target.
-export function windowIcon(members: readonly CoverController[]) {
+export function windowIcon(
+  members: readonly CoverController[],
+  showTilt: boolean,
+) {
   return html`<span aria-hidden="true" class="window-icon" style=${`--panes:${Math.min(4, members.length)}`}>${members.map(
     (member) => {
       const position = displayReading(member.snapshot, "position");
-      const tilt = displayReading(member.snapshot, "tilt");
+      const tilt =
+        showTilt && showsTilt(member.snapshot)
+          ? displayReading(member.snapshot, "tilt")
+          : null;
       const angle = tiltRotation(tilt, member.config?.tiltVisual);
       // Paint separate slats at whole-pixel heights, leaving a gap even
       // at maximum tilt within the 5 px pitch.

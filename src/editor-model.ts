@@ -29,6 +29,7 @@ export type EditorField =
   | "show_state"
   | "show_values"
   | "show_status_messages"
+  | "show_tilt"
   | "position_step"
   | "tilt_step"
   | "mode"
@@ -42,6 +43,7 @@ const globalFields = new Set([
   "show_state",
   "show_values",
   "show_status_messages",
+  "show_tilt",
   "position_step",
   "tilt_step",
 ]);
