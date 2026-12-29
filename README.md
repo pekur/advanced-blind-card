@@ -7,9 +7,9 @@ synchronizes motors.
 
 See [GitHub Releases](https://github.com/pekur/advanced-blind-card/releases) for available versions.
 Available in Home Assistant Marketplace and the legacy HACS catalog. This README
-describes `0.2.0`, including two new window layouts, accent colors and the visual
-editor for blinds and groups. For the previous release, see the
-[0.1.1 documentation](https://github.com/pekur/advanced-blind-card/tree/v0.1.1#readme).
+describes `0.3.0`, which hides unsupported tilt controls and adds the
+`show_tilt` option. For the previous release, see the
+[0.2.0 documentation](https://github.com/pekur/advanced-blind-card/tree/v0.2.0#readme).
 
 | Windows                                                                                                                  | Windows with slats                                                                                                            |
 | ------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
@@ -78,7 +78,7 @@ existing installation and resource. Catalog inclusion requires no reinstall.
 
 - **Version 0.1.1.** Add a **Manual** card and follow the
   [stable configuration example](https://github.com/pekur/advanced-blind-card/tree/v0.1.1#configuration).
-- **Version 0.2.0.** Choose **Advanced Blind Card** in the card picker
+- **Version 0.2.0 and later.** Choose **Advanced Blind Card** in the card picker
   and select your entities under **Blinds and groups**, or use the
   [example YAML below](#configuration).
 
@@ -94,10 +94,10 @@ or [build it from source](#development). Copy the JS into `www/` within your
 Home Assistant configuration directory. This is a dashboard resource, not a
 `custom_components` integration.
 
-Register one **JavaScript module** dashboard resource. For version 0.2.0:
+Register one **JavaScript module** dashboard resource. For version 0.3.0:
 
 ```text
-/local/advanced-blind-card.js?v=0.2.0
+/local/advanced-blind-card.js?v=0.3.0
 ```
 
 Fully reload the dashboard and follow the steps above for the version you
@@ -320,7 +320,7 @@ are independent of the step size.
 
 Choose a layout in the visual editor or set `layout` in YAML. The default
 `detailed` tile and `inline` row retain their graduated tilt scales. The optional
-`layout: inline` keeps both sliders, supported STOP and Open / Close controls
+`layout: inline` keeps the visible sliders and supported STOP and Open / Close controls
 in one row when space permits. On narrow cards the sliders move below the
 heading. The group arrow expands directly to members, whose layout inherits from
 the group unless explicitly overridden.
@@ -388,7 +388,7 @@ steps. A group or member can override the layout in YAML.
 - Each pane represents one cover in configuration order. Its shade height uses
   reported position, and stripe thickness uses that cover's tilt mapping.
   A question mark indicates missing position. A flat shade indicates missing
-  tilt. The group icon stays visible when collapsed.
+  or hidden tilt. The group icon stays visible when collapsed.
 - Select the group name or chevron to expand a group. Select the window icon
   for command details. The whole heading opens details for a single cover.
 - The slats represent a known shared reading with a common mapping. Mixed
@@ -402,8 +402,8 @@ steps. A group or member can override the layout in YAML.
 
 ### Detailed tile layout
 
-The position and tilt controls sit side by side, switching to a single column
-in a narrow card. Expanded members use a separate background, and supported STOP
+When tilt is shown, its control sits next to position on wide cards and below it
+on narrow cards. Expanded members use a separate background, and supported STOP
 remains available with Open / Close
 hidden. This layout uses the existing configuration options.
 
