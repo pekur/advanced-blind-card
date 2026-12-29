@@ -1,32 +1,17 @@
 # Repository rules
 
-## Workflow
+## Cover safety
 
-- The main Codex session coordinates development, implements changes, and fixes accepted review findings.
-- Follow `PROJECT_PLAN.md` incrementally; do not duplicate its requirements in process documents.
-- Before each new phase, assess the current state and next logical step, recommend planning, implementation, or review, and wait for explicit user approval before proceeding.
-- Within an approved phase, handle routine details autonomously; seek approval for significant architectural or behavioral decisions.
-- After implementation, run relevant checks and evaluate whether independent review is appropriate.
-- Recommend independent review after Phase 1, grouped-cover implementation, configuration API changes, and before release. Obtain explicit approval before launching any review.
-- At each phase end, report completed work, actual verification results, remaining issues, and the recommended next action; end with an explicit approval question and wait.
-- With every approval request, state the recommended model and reasoning effort, with a brief reason. A recommendation does not itself change session settings.
-- Never advance phases, commit, publish, deploy, or perform Git remote operations without explicit approval.
+- Use Home Assistant's public frontend API and supported cover services. Respect capability flags, missing values, unavailable entities, and partial failures.
+- Initialization, rendering, and expanding or collapsing a group must never send motor commands. Dispatch slider commands only after interaction completes. Keep mixed group states visible and make STOP available through each supported stop channel.
 
-## Independent review
+## Development
 
-- Prefer a separate read-only Codex agent or session; review must not modify files.
-- Inspect actual tracked diffs, staged and untracked changes, relevant source, and tests; do not rely only on implementation summaries.
-- Prioritize correctness, regressions, Home Assistant API compatibility, and safe motor control. Report findings with severity and file references, plus verification gaps.
-- If automatic launch is unavailable, provide the exact Codex CLI command and review prompt for the user to start a separate read-only review in the same working tree.
+- Keep TypeScript, Lit, esbuild, and Biome minimal. Follow the [development instructions](README.md#development) and run `pnpm check`, `pnpm build`, and `pnpm test` for relevant changes.
+- Preserve existing changes. Store working plans, review reports, and handoffs in the ignored `.codex-handoffs/` directory. Use `git check-ignore`, `git ls-files`, and `git status` to verify those files stay out of version control.
 
-## Implementation and repository hygiene
+## Approvals and review
 
-- Keep TypeScript, Lit, esbuild, and Biome minimal; avoid additional tooling.
-- Use Home Assistant's public frontend API and supported cover services.
-- Never move motors during initialization, rendering, or group expansion.
-- Respect supported features, missing values, unavailable entities, and partial failures.
-- Send slider commands only after interaction completes; never hide mixed group states.
-- Run `pnpm check`, `pnpm build`, and `pnpm test` for relevant changes.
-- Preserve existing changes. Keep all Codex working plans, notes, review reports, handoffs, and agent communication files exclusively in `.codex-handoffs/`.
-- Never track `.codex-handoffs/`; verify exclusion with `git check-ignore`, check for tracked files, and inspect `git status` for unintended files.
-- Create no unnecessary process documents or duplicate project plans.
+- Work within the approved phase. Obtain explicit approval before a new phase, a significant architectural or behavioral change, an independent review, a commit, a Git remote operation, a publication, or a deployment.
+- Recommend independent review after the first functional card, grouped-cover implementation, configuration API changes, and before release. Keep reviews read-only. Check tracked, staged, and untracked changes, relevant source, and tests for regressions, Home Assistant API compatibility, and motor safety.
+- At phase end, report results, verification gaps, and the next step. When asking for approval, recommend a model and reasoning effort with a brief reason. Follow `.codex-handoffs/MAINTAINER_WORKFLOW.md` when it is available locally.

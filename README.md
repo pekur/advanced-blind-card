@@ -5,11 +5,9 @@ sliders, graduated slat scales, expandable groups and supported STOP controls.
 Group readings show ranges and uncertainty. Loading or expanding the card never
 synchronizes motors.
 
-See [GitHub Releases](https://github.com/pekur/advanced-blind-card/releases) for available versions.
-Available in Home Assistant Marketplace and the legacy HACS catalog. This README
-describes `0.3.0`, which hides unsupported tilt controls and adds the
-`show_tilt` option. For the previous release, see the
-[0.2.0 documentation](https://github.com/pekur/advanced-blind-card/tree/v0.2.0#readme).
+Available in Home Assistant Marketplace and the legacy HACS catalog. See
+[GitHub Releases](https://github.com/pekur/advanced-blind-card/releases) for
+available versions and release notes.
 
 | Windows                                                                                                                  | Windows with slats                                                                                                            |
 | ------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------- |
@@ -41,11 +39,8 @@ group, with generic display names.
 
 1. As a Home Assistant administrator, open **Settings → Marketplace** and
    search for **Advanced Blind Card**.
-2. Open the card's listing. For stable releases, use **Install** or **Update**.
-   To try the beta, open the repository's menu, select **Include pre-releases**
-   (Czech UI: **Zahrnout předběžná vydání**) and confirm. Check the version
-   offered before installing. To select a specific version,
-   use **Install another version** from the repository menu.
+2. Open the card's listing and select **Install** or **Update**. To select a
+   specific version, use **Install another version** from the repository menu.
 3. Check the installed version in Marketplace and fully reload the dashboard.
    Marketplace registers the JavaScript module for dashboards managed in the
    UI. For resources managed in YAML, use the URL shown in the install dialog.
@@ -74,17 +69,14 @@ See the official [HACS browsing and download guide](https://www.hacs.xyz/docs/us
 If you installed the card through HACS as a custom repository, keep the
 existing installation and resource. Catalog inclusion requires no reinstall.
 
-### Adding the card and updating it
+### Adding the card to a dashboard
 
-- **Version 0.1.1.** Add a **Manual** card and follow the
-  [stable configuration example](https://github.com/pekur/advanced-blind-card/tree/v0.1.1#configuration).
-- **Version 0.2.0 and later.** Choose **Advanced Blind Card** in the card picker
-  and select your entities under **Blinds and groups**, or use the
-  [example YAML below](#configuration).
+Choose **Advanced Blind Card** in the card picker and select your entities
+under **Blinds and groups**, or use the [example YAML below](#configuration).
 
 Save your card YAML before changing versions and check the release notes for
-migration requirements. After updating in Marketplace or HACS, fully reload
-the dashboard and check the installed version in the repository listing.
+migration requirements. For an older version, use the README at the corresponding
+[release tag](https://github.com/pekur/advanced-blind-card/releases).
 
 ### Manual installation
 
@@ -146,8 +138,8 @@ Open / Close; STOP remains visible**, with the same capability and availability
 checks.
 Groups start collapsed; `expandable` defaults to `true`, and `false`
 hides the expansion control. Expansion is local UI state and never moves motors.
-The [visual editor](#language-accessibility-and-visual-editor) in the development
-build also supports selecting covers, managing groups and ordering members.
+Use the [visual editor](#language-accessibility-and-visual-editor) to select covers,
+manage groups and reorder members.
 
 Group readings show the actual range (such as 40–60%), plus unknown, unavailable,
 or unsupported members. They never substitute an average. Group sliders select an
@@ -528,9 +520,7 @@ is included.
 
 The esbuild dependency's install script is explicitly disabled in
 `pnpm-workspace.yaml`. The build uses its platform binary installed through optional
-dependencies; no dependency install script needs approval.
-
-Working notes and handoffs belong in the Git-ignored `.codex-handoffs/` directory.
+dependencies.
 
 ## License
 
